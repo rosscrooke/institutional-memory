@@ -2,9 +2,9 @@
 Demo UI — builds a single static HTML page from the files in outputs/.
 
 Shows, in three tabs:
-  1. Réponses  — session 1 and session 2 answers side by side
-  2. Mémoire   — what the agent changed in its memory store between sessions
-  3. Autres    — any other outputs/*.txt file (extra sessions from stretch goals)
+  1. Answers   — session 1 and session 2 answers side by side
+  2. Memory    — what the agent changed in its memory store between sessions
+  3. Other     — any other outputs/*.txt file (extra sessions from stretch goals)
 
 It makes NO API call: it only reads files, so it is safe to use live.
 
@@ -16,6 +16,9 @@ Inputs (all in outputs/):
 Usage:
     python build_demo_ui.py             # writes outputs/demo.html
     python build_demo_ui.py --serve     # also serves it on http://localhost:8000/demo.html
+
+Autoplay: open demo.html?play for a self-running walkthrough (about two minutes).
+record_demo.py records that walkthrough to outputs/demo.mp4.
 """
 
 import difflib
@@ -120,7 +123,7 @@ def diff_lines(before: str, after: str) -> tuple[str, int, int]:
 def memory_section(before: dict[str, str] | None, after: dict[str, str] | None) -> str:
     if before is None or after is None:
         return (
-            '<p class="empty">Instantanés de mémoire absents. Après chaque session, lancez '
+            '<p class="empty">No memory snapshots yet. After each session, run '
             "<code>python inspect_memory.py --full &gt; outputs/memory_after_sessionN.txt</code>.</p>"
         )
     cards = []
@@ -128,13 +131,13 @@ def memory_section(before: dict[str, str] | None, after: dict[str, str] | None) 
     for name in sorted(set(before) | set(after)):
         old, new = before.get(name, ""), after.get(name, "")
         if name not in before:
-            status, css = "Nouveau", "added"
+            status, css = "New", "added"
         elif name not in after:
-            status, css = "Supprimé", "removed"
+            status, css = "Deleted", "removed"
         elif old != new:
-            status, css = "Réécrit", "changed"
+            status, css = "Rewritten", "changed"
         else:
-            status, css = "Inchangé", "same"
+            status, css = "Unchanged", "same"
         body, added, removed = diff_lines(old, new)
         if css != "same":
             changed_files += 1
@@ -145,16 +148,16 @@ def memory_section(before: dict[str, str] | None, after: dict[str, str] | None) 
             if css != "same"
             else ""
         )
-        toggle = '<button class="more" data-toggle="full">Voir tout le fichier</button>' if css != "same" else ""
+        toggle = '<button class="more" data-toggle="full">Show the whole file</button>' if css != "same" else ""
         cards.append(
             f'<details class="memory" {"open" if css != "same" else ""}>'
             f'<summary><span class="badge {css}">{status}</span><span class="file">{html.escape(name.lstrip("/"))}</span>{stats}</summary>'
             f'<div class="diff {"full" if css == "same" else ""}">{body}</div>{toggle}</details>'
         )
     headline = (
-        f'<p class="headline"><strong>{changed_files}</strong> fichier{"s" if changed_files > 1 else ""} sur {len(after)} '
-        f'mis à jour · <strong class="add-text">{total_added}</strong> lignes écrites · '
-        f'<strong class="del-text">{total_removed}</strong> lignes remplacées</p>'
+        f'<p class="headline"><strong>{changed_files}</strong> of {len(after)} memory file{"s" if len(after) > 1 else ""} '
+        f'updated · <strong class="add-text">{total_added}</strong> lines written · '
+        f'<strong class="del-text">{total_removed}</strong> lines replaced</p>'
     )
     return headline + "\n".join(cards)
 
@@ -162,11 +165,11 @@ def memory_section(before: dict[str, str] | None, after: dict[str, str] | None) 
 def answers_section(s1: dict | None, s2: dict | None) -> str:
     def column(css: str, tag: str, title: str, session: dict | None, script: str) -> str:
         if session is None:
-            body = f'<p class="empty">Pas encore de sortie. Lancez <code>python {script}</code>.</p>'
+            body = f'<p class="empty">No output yet. Run <code>python {script}</code>.</p>'
             more = ""
         else:
             body = render_markdown(session["answer"])
-            more = '<button class="more" data-toggle="open">Lire la réponse complète</button>'
+            more = '<button class="more" data-toggle="open">Read the full answer</button>'
         return (
             f'<section class="answer {css}"><header><span class="tag">{tag}</span><h2>{title}</h2></header>'
             f'<div class="markdown clamp">{body}</div>{more}</section>'
@@ -174,8 +177,8 @@ def answers_section(s1: dict | None, s2: dict | None) -> str:
 
     return (
         '<div class="columns">'
-        + column("before", "Session 1", "Mémoire vide", s1, "run_session_1.py")
-        + column("after", "Session 2", "Avec sa mémoire", s2, "run_session_2.py")
+        + column("before", "Session 1", "Empty memory", s1, "run_session_1.py")
+        + column("after", "Session 2", "With its memory", s2, "run_session_2.py")
         + "</div>"
     )
 
@@ -252,6 +255,23 @@ main { padding:32px 40px 80px; max-width:1500px; margin:0 auto; }
 .diff:not(.full) .far { display:none; } .diff.full .gap { display:none; }
 .extra-question { margin:0; padding:8px 28px 12px; font-weight:600; color:var(--muted); }
 .empty { color:var(--muted); padding:16px 0; }
+/* Autoplay mode (demo.html?play) */
+#stage { position:fixed; inset:0; z-index:10; display:none; flex-direction:column; justify-content:center; gap:28px;
+         padding:0 12vw; background:var(--bg); opacity:0; transition:opacity .6s; }
+#stage.on { opacity:1; }
+#stage .kicker { font-size:20px; font-weight:700; letter-spacing:.1em; text-transform:uppercase; color:var(--accent); margin:0; }
+#stage .big { font-size:52px; line-height:1.2; font-weight:800; margin:0; }
+#stage .small { font-size:20px; color:var(--muted); margin:0; }
+#caption { position:fixed; left:0; right:0; bottom:0; z-index:5; display:none; padding:20px 40px; background:var(--text);
+           color:var(--bg); font-size:24px; font-weight:600; text-align:center; }
+body.playing { zoom:1.3; }  /* larger text so the recording stays readable */
+.playing #stage { display:flex; } .playing #caption { display:block; }
+.playing main { padding-bottom:140px; } .playing .more { display:none; }
+.playing .markdown.clamp { max-height:none; -webkit-mask-image:none; mask-image:none; }
+.playing .answer, .playing .memory, .playing .headline { transition:opacity .6s; }
+.playing .reveal > * { opacity:0; transform:translateY(8px); transition:opacity .45s, transform .45s; }
+.playing .reveal > .shown { opacity:1; transform:none; }
+.playing .dim { opacity:.12; }
 """
 
 JS = """
@@ -264,8 +284,99 @@ document.querySelectorAll('nav button').forEach(button => button.addEventListene
 document.querySelectorAll('button.more').forEach(button => button.addEventListener('click', () => {
   const on = button.previousElementSibling.classList.toggle(button.dataset.toggle);
   button.dataset.label = button.dataset.label || button.textContent;
-  button.textContent = on ? 'Réduire' : button.dataset.label;
+  button.textContent = on ? 'Collapse' : button.dataset.label;
 }));
+
+// Autoplay: open demo.html?play for a self-running walkthrough (about two minutes),
+// meant to be screen-recorded. record_demo.py turns it into an mp4.
+if (new URLSearchParams(location.search).has('play')) {
+  const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+  const stage = document.getElementById('stage');
+  const captionBar = document.getElementById('caption');
+  const caption = text => { captionBar.textContent = text; };
+  const showStage = async (kicker, big, small, ms) => {
+    stage.innerHTML = '';
+    for (const [css, text] of [['kicker', kicker], ['big', big], ['small', small]]) {
+      const el = document.createElement('p'); el.className = css; el.textContent = text; stage.appendChild(el);
+    }
+    stage.style.display = 'flex';
+    await sleep(50); stage.classList.add('on');
+    await sleep(ms);
+    stage.classList.remove('on'); await sleep(600); stage.style.display = 'none';
+  };
+  const scrollDown = async (distance, ms) => {
+    const start = window.scrollY, t0 = performance.now();
+    await new Promise(done => {
+      const tick = now => {
+        const t = Math.min((now - t0) / ms, 1);
+        window.scrollTo(0, start + distance * (t < .5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2));
+        t < 1 ? requestAnimationFrame(tick) : done();
+      };
+      requestAnimationFrame(tick);
+    });
+  };
+
+  // Show an answer block by block, at reading pace, scrolling so that the
+  // newest block always stays above the caption bar.
+  const reveal = async container => {
+    for (const item of container.children) {
+      item.classList.add('shown');
+      const overflow = item.getBoundingClientRect().bottom - (captionBar.getBoundingClientRect().top - 40);
+      if (overflow > 0) await scrollDown(overflow, 500);
+      await sleep(Math.min(Math.max(item.textContent.length * 4, 450), 1600));
+    }
+  };
+  const backToTop = () => scrollDown(-window.scrollY, 900);
+
+  (async () => {
+    document.body.classList.add('playing');
+    const [before, after] = document.querySelectorAll('#answers .answer');
+    const texts = document.querySelectorAll('#answers .markdown');
+    texts.forEach(el => el.classList.add('reveal'));
+    const question = document.querySelector('.question').textContent;
+
+    await showStage('Same question, two sessions', question, 'Replay of recorded sessions', 6000);
+
+    if (before && after) {
+      after.classList.add('dim');
+      caption('Session 1 — the agent reads the documents for the first time. Its memory is empty.');
+      await reveal(texts[0]);
+      await sleep(2500);
+
+      await backToTop();
+      caption('Session 2 — new conversation, updated documents. All it has left is its memory.');
+      before.classList.add('dim'); after.classList.remove('dim');
+      await reveal(texts[1]);
+      await sleep(2500);
+
+      await backToTop();
+      caption('Same question, two answers.');
+      before.classList.remove('dim');
+      await sleep(4000);
+    }
+
+    const memoryTab = document.querySelector('nav button[data-tab="memory"]');
+    const cards = [...document.querySelectorAll('#memory .memory')];
+    if (memoryTab && cards.length) {
+      cards.forEach(card => card.classList.add('dim'));
+      memoryTab.click();
+      caption('What the agent changed in its memory between the two sessions');
+      await sleep(4000);
+      cards.forEach(card => card.classList.remove('dim'));
+      caption('Red: what it knew. Green: what it rewrote.');
+      await sleep(2500);
+      const distance = Math.min(document.documentElement.scrollHeight - window.innerHeight, 2600);
+      if (distance > 0) await scrollDown(distance, Math.max(6000, distance * 7));
+      await sleep(2500);
+    }
+
+    captionBar.style.display = 'none';
+    await showStage('Institutional Memory Agent', 'Same agent, same question, a better answer.',
+                    'The difference: what it chose to remember, and what it agreed to correct.', 6000);
+    stage.style.display = 'flex'; stage.classList.add('on');
+    window.demoFinished = true;
+  })();
+}
 """
 
 
@@ -279,10 +390,10 @@ def build() -> Path:
     question = (s1 or s2 or {}).get("question", "")
 
     tabs = [
-        ("answers", "Réponses", answers_section(s1, s2)),
+        ("answers", "Answers", answers_section(s1, s2)),
         (
             "memory",
-            "Mémoire",
+            "Memory",
             memory_section(
                 parse_memory(OUTPUT_DIR / "memory_after_session1.txt"),
                 parse_memory(OUTPUT_DIR / "memory_after_session2.txt"),
@@ -290,7 +401,7 @@ def build() -> Path:
         ),
     ]
     if extras:
-        tabs.append(("extras", "Autres sessions", extras_section(extras)))
+        tabs.append(("extras", "Other sessions", extras_section(extras)))
 
     buttons = "".join(
         f'<button data-tab="{tab_id}" class="{"active" if i == 0 else ""}">{label}</button>'
@@ -303,19 +414,21 @@ def build() -> Path:
 
     PAGE.write_text(
         f"""<!doctype html>
-<html lang="fr">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Institutional Memory Agent — démo</title>
+<title>Institutional Memory Agent — demo</title>
 <style>{CSS}</style>
 </head>
 <body>
 <div class="top">
-  <p class="question">« {html.escape(question)} »</p>
+  <p class="question">“{html.escape(question)}”</p>
   <nav>{buttons}</nav>
 </div>
 <main>{panels}</main>
+<div id="stage"></div>
+<div id="caption"></div>
 <script>{JS}</script>
 </body>
 </html>
