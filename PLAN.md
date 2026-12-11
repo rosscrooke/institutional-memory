@@ -1,5 +1,7 @@
 # Plan hackathon — Institutional Memory Agent (4 personnes, 60 min)
 
+> **Mise à jour du 11/12/2026 — état final.** Les trois branches sont fusionnées dans `main`. Le thème de la démo est devenu le **mode ivre** (`run_session_3_adversarial.py --lucidity 20`). L'affichage passe par une page web (`build_demo_ui.py`) et une vidéo (`record_demo.py`). Le texte et la séquence à jour sont dans [`DEMO.md`](./DEMO.md) ; la suite de ce document décrit le plan initial.
+
 **Objectif :** montrer un agent qui répond mieux à la même question en session 2 qu'en session 1, grâce à sa mémoire persistante, plus trois extensions.
 
 Le contexte du sujet est dans [`README.md`](./README.md), les extensions dans [`stretch-goals.md`](./stretch-goals.md).

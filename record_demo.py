@@ -34,7 +34,7 @@ except ImportError:
 
 
 OUTPUT = Path("outputs/demo.mp4")
-TIMEOUT_MS = 300_000
+TIMEOUT_MS = 600_000
 
 
 def parse_size() -> tuple[int, int]:
@@ -49,7 +49,7 @@ def main() -> None:
     page_path = build_demo_ui.build().resolve()
 
     with tempfile.TemporaryDirectory() as tmp:
-        print(f"Recording the walkthrough at {width}x{height} (about two minutes)...")
+        print(f"Recording the walkthrough at {width}x{height} (a few minutes)...")
         with sync_playwright() as playwright:
             browser = playwright.chromium.launch()
             context = browser.new_context(
