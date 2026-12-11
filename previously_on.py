@@ -31,6 +31,7 @@ from rich.align import Align
 from rich.console import Console
 from rich.live import Live
 from rich.panel import Panel
+from rich.table import Table
 from rich.text import Text
 
 from inspect_memory import SNAPSHOT_DIR
@@ -247,12 +248,63 @@ def wrap_french(text: str, width: int) -> str:
     """
     guard = "\x07"
     protected = re.sub(r" ([?!:;»])", guard + r"\1", text).replace("« ", "«" + guard)
-    lines = textwrap.wrap(protected, width=max(width, 20))
+    lines = textwrap.wrap(protected, width=max(width, 20), break_on_hyphens=False)
     return "\n".join(lines).replace(guard, " ")
 
 
-def recap_panel(text: str) -> Panel:
+# The narrator: a pixel-art Claude mascot drawn with full blocks. Each pixel
+# is two characters wide so it looks square. "#" is body, "." is empty, "o"
+# is an eye, "m" is the mouth; arms ("a") are drawn either level or raised.
+MASCOT_COLOR = "#D97757"
+MASCOT_EYE_COLOR = "#1F1E1D"
+MASCOT_ROWS = [
+    "............",  # raised arms go here
+    "..########..",
+    "..#o####o#..",
+    "aa########aa",  # level arms
+    "..###mm###..",
+    "..########..",
+    "..#.#..#.#..",
+]
+MASCOT_WIDTH = len(MASCOT_ROWS[0]) * 2
+MASCOT_MIN_CONSOLE_WIDTH = 90
+
+
+def mascot(mouth_open: bool = False, blink: bool = False, wave: bool = False) -> Text:
+    """Render one frame of the narrator."""
+    rows = [list(r) for r in MASCOT_ROWS]
+    if wave:  # move the arms up one row
+        for side in (0, 1, 10, 11):
+            rows[3][side] = "."
+            rows[2][side] = "a"
+    out = Text()
+    for r, row in enumerate(rows):
+        for cell in row:
+            if cell in "#a" or (cell == "m" and not mouth_open) or (cell == "o" and blink):
+                out.append("██", style=MASCOT_COLOR)
+            elif cell in "om":
+                out.append("██", style=MASCOT_EYE_COLOR)
+            else:
+                out.append("  ")
+        if r < len(rows) - 1:
+            out.append("\n")
+    return out
+
+
+def with_narrator(panel: Panel, frame: Text | None) -> Table | Panel:
+    if frame is None:
+        return panel
+    grid = Table.grid(padding=(0, 2))
+    grid.add_column(width=MASCOT_WIDTH, vertical="middle")
+    grid.add_column(ratio=1)
+    grid.add_row(Align.center(frame), panel)
+    return grid
+
+
+def recap_panel(text: str, with_mascot: bool = False) -> Panel:
     inner_width = console.width - 12  # borders + horizontal padding
+    if with_mascot:
+        inner_width -= MASCOT_WIDTH + 2
     body = Text(
         wrap_french(text, inner_width), style="bold italic", justify="center", no_wrap=True
     )
@@ -271,17 +323,39 @@ def show_recap(text: str, pause: bool) -> None:
     console.clear()
     console.print(Text(title_art(), style="bold magenta"), justify="center")
 
+    narrator = console.width >= MASCOT_MIN_CONSOLE_WIDTH
+    start = time.monotonic()
+
+    def frame(shown_text: str, talking: bool, wave: bool = False) -> Table | Panel:
+        panel = recap_panel(shown_text, with_mascot=narrator)
+        if not narrator:
+            return panel
+        elapsed = time.monotonic() - start
+        blink = elapsed % 3.2 < 0.15  # short blink every ~3 s
+        last = shown_text[-1:]
+        mouth_open = talking and last.isalnum() and int(elapsed / 0.09) % 2 == 0
+        return with_narrator(panel, mascot(mouth_open=mouth_open, blink=blink, wave=wave))
+
+    def pause_for(seconds: float, shown_text: str, wave: bool = False) -> None:
+        end = time.monotonic() + seconds
+        while time.monotonic() < end:
+            live.update(frame(shown_text, talking=False, wave=wave))
+            time.sleep(0.05)
+
     sentences = re.split(r"(?<=[.!?…]) +", text.strip())
     shown = ""
-    with Live(recap_panel(""), console=console, refresh_per_second=30) as live:
+    with Live(frame("", talking=False), console=console, refresh_per_second=30) as live:
+        pause_for(0.6, "", wave=True)  # the narrator greets the audience
         for i, sentence in enumerate(sentences):
             prefix = shown + (" " if shown else "")
             for j in range(1, len(sentence) + 1):
-                live.update(recap_panel(prefix + sentence[:j]))
+                live.update(frame(prefix + sentence[:j], talking=True))
                 time.sleep(0.03)
             shown = prefix + sentence
             if i < len(sentences) - 1:
-                time.sleep(0.8)
+                pause_for(0.8, shown)
+        pause_for(0.6, shown, wave=shown.rstrip().endswith("?"))  # cliffhanger shrug
+        live.update(frame(shown, talking=False))
     console.print()
 
 
