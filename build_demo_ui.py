@@ -88,18 +88,32 @@ def parse_memory(path: Path) -> dict[str, str] | None:
 
 
 def diff_lines(before: str, after: str) -> tuple[str, int, int]:
-    """Full text of `after` with removed lines kept in place. Returns (html, added, removed)."""
+    """Line diff as HTML. Unchanged lines far from a change are tagged `far`
+    so the page can hide them by default. Returns (html, added, removed)."""
     a, b = before.splitlines(), after.splitlines()
     rows, added, removed = [], 0, 0
-    for tag, a1, a2, b1, b2 in difflib.SequenceMatcher(None, a, b, autojunk=False).get_opcodes():
+
+    def row(css: str, text: str) -> str:
+        return f'<div class="line {css}">{html.escape(text) or "&nbsp;"}</div>'
+
+    opcodes = difflib.SequenceMatcher(None, a, b, autojunk=False).get_opcodes()
+    for index, (tag, a1, a2, b1, b2) in enumerate(opcodes):
         if tag in ("replace", "delete"):
             removed += a2 - a1
-            rows += [f'<div class="line del">- {html.escape(l) or "&nbsp;"}</div>' for l in a[a1:a2]]
+            rows += [row("del", line) for line in a[a1:a2]]
         if tag in ("replace", "insert"):
             added += b2 - b1
-            rows += [f'<div class="line add">+ {html.escape(l) or "&nbsp;"}</div>' for l in b[b1:b2]]
+            rows += [row("add", line) for line in b[b1:b2]]
         if tag == "equal":
-            rows += [f'<div class="line">  {html.escape(l) or "&nbsp;"}</div>' for l in b[b1:b2]]
+            lines = b[b1:b2]
+            # Keep one line of context next to each neighbouring change.
+            keep_head = 1 if index > 0 else 0
+            keep_tail = 1 if index < len(opcodes) - 1 else 0
+            for i, line in enumerate(lines):
+                near = bool(line.strip()) and (i < keep_head or i >= len(lines) - keep_tail)
+                rows.append(row("ctx" if near else "ctx far", line))
+            if len(lines) > keep_head + keep_tail and 0 < index < len(opcodes) - 1:
+                rows.insert(len(rows) - keep_tail, '<div class="gap">⋯</div>')
     return "\n".join(rows), added, removed
 
 
@@ -110,48 +124,58 @@ def memory_section(before: dict[str, str] | None, after: dict[str, str] | None) 
             "<code>python inspect_memory.py --full &gt; outputs/memory_after_sessionN.txt</code>.</p>"
         )
     cards = []
-    counts = {"Ajouté": 0, "Modifié": 0, "Supprimé": 0, "Inchangé": 0}
+    changed_files = total_added = total_removed = 0
     for name in sorted(set(before) | set(after)):
         old, new = before.get(name, ""), after.get(name, "")
         if name not in before:
-            status, css = "Ajouté", "added"
+            status, css = "Nouveau", "added"
         elif name not in after:
             status, css = "Supprimé", "removed"
         elif old != new:
-            status, css = "Modifié", "changed"
+            status, css = "Réécrit", "changed"
         else:
             status, css = "Inchangé", "same"
-        counts[status] += 1
         body, added, removed = diff_lines(old, new)
-        stats = f'<span class="stat add">+{added}</span> <span class="stat del">−{removed}</span>'
+        if css != "same":
+            changed_files += 1
+            total_added += added
+            total_removed += removed
+        stats = (
+            f'<span class="stat add">+{added}</span><span class="stat del">−{removed}</span>'
+            if css != "same"
+            else ""
+        )
+        toggle = '<button class="more" data-toggle="full">Voir tout le fichier</button>' if css != "same" else ""
         cards.append(
             f'<details class="memory" {"open" if css != "same" else ""}>'
-            f'<summary><span class="badge {css}">{status}</span> <code>{html.escape(name)}</code> {stats}</summary>'
-            f'<div class="diff">{body}</div></details>'
+            f'<summary><span class="badge {css}">{status}</span><span class="file">{html.escape(name.lstrip("/"))}</span>{stats}</summary>'
+            f'<div class="diff {"full" if css == "same" else ""}">{body}</div>{toggle}</details>'
         )
-    summary = " · ".join(f"{n} {label.lower()}{'s' if n > 1 else ''}" for label, n in counts.items() if n)
-    return (
-        f'<p class="summary">Fichiers en mémoire : {len(before)} après la session 1, {len(after)} après la session 2 — {summary}.</p>'
-        '<p class="legend"><span class="stat add">+ ligne écrite en session 2</span> '
-        '<span class="stat del">− ligne de la session 1 remplacée</span></p>' + "\n".join(cards)
+    headline = (
+        f'<p class="headline"><strong>{changed_files}</strong> fichier{"s" if changed_files > 1 else ""} sur {len(after)} '
+        f'mis à jour · <strong class="add-text">{total_added}</strong> lignes écrites · '
+        f'<strong class="del-text">{total_removed}</strong> lignes remplacées</p>'
     )
+    return headline + "\n".join(cards)
 
 
 def answers_section(s1: dict | None, s2: dict | None) -> str:
-    def column(title: str, subtitle: str, session: dict | None, script: str) -> str:
+    def column(css: str, tag: str, title: str, session: dict | None, script: str) -> str:
         if session is None:
             body = f'<p class="empty">Pas encore de sortie. Lancez <code>python {script}</code>.</p>'
+            more = ""
         else:
             body = render_markdown(session["answer"])
+            more = '<button class="more" data-toggle="open">Lire la réponse complète</button>'
         return (
-            f'<section class="answer"><header><h2>{title}</h2><p>{subtitle}</p></header>'
-            f'<div class="markdown">{body}</div></section>'
+            f'<section class="answer {css}"><header><span class="tag">{tag}</span><h2>{title}</h2></header>'
+            f'<div class="markdown clamp">{body}</div>{more}</section>'
         )
 
     return (
         '<div class="columns">'
-        + column("Session 1", "Documents de janvier, mémoire vide", s1, "run_session_1.py")
-        + column("Session 2", "Mise à jour de mai, mémoire de la session 1", s2, "run_session_2.py")
+        + column("before", "Session 1", "Mémoire vide", s1, "run_session_1.py")
+        + column("after", "Session 2", "Avec sa mémoire", s2, "run_session_2.py")
         + "</div>"
     )
 
@@ -162,54 +186,71 @@ def extras_section(paths: list[Path]) -> str:
         session = parse_session(path)
         question = f'<p class="extra-question">{html.escape(session["question"])}</p>' if session["question"] else ""
         blocks.append(
-            f'<section class="answer"><header><h2>{html.escape(path.name)}</h2></header>'
+            f'<section class="answer"><header><span class="tag">Session</span><h2>{html.escape(path.stem)}</h2></header>'
             f'{question}<div class="markdown">{render_markdown(session["answer"])}</div></section>'
         )
     return "\n".join(blocks)
 
 
 CSS = """
-:root { --bg:#f6f7f9; --card:#fff; --text:#1c2230; --muted:#5d6678; --line:#dfe3ea; --accent:#3257d6;
-        --add-bg:#e3f6e8; --add:#136b2d; --del-bg:#fde7e7; --del:#a11d1d; --code:#eef0f4; }
+:root { --bg:#f4f5f7; --card:#fff; --text:#161b26; --muted:#667085; --line:#e3e6ec; --accent:#2f54d8;
+        --add-bg:#e2f6e8; --add:#12692b; --del-bg:#fde8e8; --del:#a61b1b; --code:#eef0f4; }
 @media (prefers-color-scheme: dark) {
-  :root { --bg:#12151b; --card:#1b1f28; --text:#e7eaf0; --muted:#9aa3b5; --line:#2c3340; --accent:#8fa6ff;
-          --add-bg:#12351f; --add:#7fe0a0; --del-bg:#421c1c; --del:#ff9c9c; --code:#262c38; }
+  :root { --bg:#101319; --card:#1a1e27; --text:#e8ebf1; --muted:#98a1b3; --line:#2a303c; --accent:#8ea5ff;
+          --add-bg:#11351e; --add:#7fe0a0; --del-bg:#431b1b; --del:#ff9d9d; --code:#252b37; }
 }
 * { box-sizing: border-box; }
-body { margin:0; background:var(--bg); color:var(--text); font:17px/1.55 system-ui, "Segoe UI", sans-serif; }
-.top { position:sticky; top:0; z-index:2; background:var(--card); border-bottom:1px solid var(--line); padding:14px 28px 0; }
-.top h1 { margin:0; font-size:15px; font-weight:600; color:var(--muted); letter-spacing:.04em; text-transform:uppercase; }
-.question { margin:6px 0 12px; font-size:21px; font-weight:600; max-width:60em; }
-nav { display:flex; gap:4px; }
-nav button { font:inherit; font-weight:600; color:var(--muted); background:none; border:0; border-bottom:3px solid transparent;
-             padding:8px 16px; cursor:pointer; }
+body { margin:0; background:var(--bg); color:var(--text); font:18px/1.6 system-ui, "Segoe UI", sans-serif; }
+.top { position:sticky; top:0; z-index:2; background:var(--card); border-bottom:1px solid var(--line); padding:22px 40px 0; }
+.question { margin:0 0 16px; font-size:26px; line-height:1.3; font-weight:700; max-width:44em; }
+nav { display:flex; gap:8px; }
+nav button { font:inherit; font-size:16px; font-weight:600; color:var(--muted); background:none; border:0;
+             border-bottom:3px solid transparent; padding:8px 14px; cursor:pointer; }
 nav button.active { color:var(--accent); border-bottom-color:var(--accent); }
-main { padding:24px 28px 60px; }
+main { padding:32px 40px 80px; max-width:1500px; margin:0 auto; }
 .tab { display:none; } .tab.active { display:block; }
-.columns { display:grid; grid-template-columns:1fr 1fr; gap:20px; align-items:start; }
+.columns { display:grid; grid-template-columns:1fr 1fr; gap:28px; align-items:start; }
 @media (max-width: 900px) { .columns { grid-template-columns:1fr; } }
-.answer { background:var(--card); border:1px solid var(--line); border-radius:10px; overflow:hidden; margin-bottom:20px; }
-.answer header { padding:14px 20px; border-bottom:1px solid var(--line); }
-.answer h2 { margin:0; font-size:19px; } .answer header p { margin:2px 0 0; color:var(--muted); font-size:14px; }
-.markdown { padding:4px 20px 16px; overflow-wrap:anywhere; }
-.markdown h1, .markdown h2, .markdown h3 { font-size:18px; margin:20px 0 6px; }
-.markdown table { border-collapse:collapse; width:100%; font-size:15px; margin:10px 0; }
-.markdown th, .markdown td { border:1px solid var(--line); padding:6px 9px; text-align:left; vertical-align:top; }
-.markdown code, summary code, .empty code { background:var(--code); padding:1px 5px; border-radius:4px; font-size:.9em; }
-.markdown hr { border:0; border-top:1px solid var(--line); margin:16px 0; }
-.markdown blockquote { margin:10px 0; padding:2px 14px; border-left:3px solid var(--line); color:var(--muted); }
+.answer { background:var(--card); border:1px solid var(--line); border-top:4px solid var(--line); border-radius:12px;
+          margin-bottom:24px; overflow:hidden; }
+.answer.after { border-top-color:var(--accent); }
+.answer header { display:flex; align-items:baseline; gap:12px; padding:20px 28px 4px; }
+.answer h2 { margin:0; font-size:22px; }
+.tag { font-size:13px; font-weight:700; letter-spacing:.08em; text-transform:uppercase; color:var(--muted); }
+.answer.after .tag { color:var(--accent); }
+.markdown { padding:0 28px 8px; overflow-wrap:anywhere; }
+.markdown.clamp { max-height:58vh; overflow:hidden; -webkit-mask-image:linear-gradient(#000 80%, transparent);
+                  mask-image:linear-gradient(#000 80%, transparent); }
+.markdown.clamp.open { max-height:none; -webkit-mask-image:none; mask-image:none; }
+.markdown h1, .markdown h2, .markdown h3 { font-size:19px; margin:22px 0 6px; }
+.markdown table { border-collapse:collapse; width:100%; font-size:16px; margin:12px 0; }
+.markdown th, .markdown td { border-bottom:1px solid var(--line); padding:7px 10px 7px 0; text-align:left; vertical-align:top; }
+.markdown code, .empty code { background:var(--code); padding:1px 6px; border-radius:4px; font-size:.9em; }
+.markdown hr { display:none; }
+.markdown blockquote { margin:12px 0; padding:2px 16px; border-left:3px solid var(--line); color:var(--muted); }
 .markdown del { color:var(--del); }
-.summary { font-size:19px; font-weight:600; margin:0 0 4px; } .legend { margin:0 0 18px; font-size:14px; }
-.memory { background:var(--card); border:1px solid var(--line); border-radius:10px; margin-bottom:14px; overflow:hidden; }
-.memory summary { padding:12px 18px; cursor:pointer; font-weight:600; }
-.badge { display:inline-block; font-size:13px; padding:2px 9px; border-radius:99px; margin-right:6px; background:var(--code); color:var(--muted); }
+.more { display:block; width:100%; font:inherit; font-size:15px; font-weight:600; color:var(--accent); background:none;
+        border:0; border-top:1px solid var(--line); padding:12px; cursor:pointer; }
+.headline { font-size:30px; line-height:1.3; font-weight:500; margin:0 0 28px; }
+.headline strong { font-weight:800; } .add-text { color:var(--add); } .del-text { color:var(--del); }
+.memory { background:var(--card); border:1px solid var(--line); border-radius:12px; margin-bottom:16px; overflow:hidden; }
+.memory summary { display:flex; align-items:center; gap:12px; padding:16px 24px; cursor:pointer; list-style:none; }
+.memory summary::-webkit-details-marker { display:none; }
+.file { font-size:20px; font-weight:700; margin-right:auto; }
+.badge { font-size:13px; font-weight:700; padding:3px 11px; border-radius:99px; background:var(--code); color:var(--muted); }
 .badge.added { background:var(--add-bg); color:var(--add); } .badge.removed { background:var(--del-bg); color:var(--del); }
 .badge.changed { background:var(--accent); color:var(--card); }
-.stat { font-size:13px; font-weight:600; padding:1px 6px; border-radius:4px; }
-.stat.add, .line.add { background:var(--add-bg); color:var(--add); } .stat.del, .line.del { background:var(--del-bg); color:var(--del); }
-.diff { border-top:1px solid var(--line); padding:10px 0; font:14px/1.5 ui-monospace, Consolas, monospace; overflow-x:auto; }
-.line { white-space:pre-wrap; padding:0 18px; overflow-wrap:anywhere; }
-.extra-question { margin:0; padding:12px 20px; border-bottom:1px solid var(--line); font-weight:600; }
+.stat { font-size:14px; font-weight:700; padding:2px 8px; border-radius:6px; }
+.stat.add { background:var(--add-bg); color:var(--add); } .stat.del { background:var(--del-bg); color:var(--del); }
+.diff { border-top:1px solid var(--line); padding:12px 0; font:15px/1.65 ui-monospace, Consolas, monospace; }
+.line { white-space:pre-wrap; padding:1px 24px; overflow-wrap:anywhere; border-left:4px solid transparent; }
+.line.add { background:var(--add-bg); color:var(--add); border-left-color:var(--add); }
+.line.del { background:var(--del-bg); color:var(--del); border-left-color:var(--del); text-decoration:line-through;
+            text-decoration-color:color-mix(in srgb, var(--del) 45%, transparent); }
+.line.ctx { color:var(--muted); }
+.gap { color:var(--muted); padding:2px 24px; line-height:1; }
+.diff:not(.full) .far { display:none; } .diff.full .gap { display:none; }
+.extra-question { margin:0; padding:8px 28px 12px; font-weight:600; color:var(--muted); }
 .empty { color:var(--muted); padding:16px 0; }
 """
 
@@ -219,6 +260,11 @@ document.querySelectorAll('nav button').forEach(button => button.addEventListene
   button.classList.add('active');
   document.getElementById(button.dataset.tab).classList.add('active');
   window.scrollTo(0, 0);
+}));
+document.querySelectorAll('button.more').forEach(button => button.addEventListener('click', () => {
+  const on = button.previousElementSibling.classList.toggle(button.dataset.toggle);
+  button.dataset.label = button.dataset.label || button.textContent;
+  button.textContent = on ? 'Réduire' : button.dataset.label;
 }));
 """
 
@@ -266,7 +312,6 @@ def build() -> Path:
 </head>
 <body>
 <div class="top">
-  <h1>Institutional Memory Agent — même question, deux sessions</h1>
   <p class="question">« {html.escape(question)} »</p>
   <nav>{buttons}</nav>
 </div>
