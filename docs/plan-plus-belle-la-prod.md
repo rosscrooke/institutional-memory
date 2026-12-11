@@ -1,82 +1,82 @@
-# Plan : « Plus belle la prod », Gérard, 25 ans de maison
+# Plan: "Plus belle la prod", Gérard, 25 years at the company
 
 ## Context
 
-Le repo est le starter « Institutional Memory Agent » du hackathon : un Managed Agent avec un memory store monté sur `/mnt/memory/`, deux sessions (round1 puis round2 qui contredit round1 : fin du binôme SRE au profit d'une certification + accès JIT au 2026-05-15, réorg de mai 2026), et `inspect_memory.py` pour lire la mémoire.
+The repo is the hackathon's "Institutional Memory Agent" starter: a Managed Agent with a memory store mounted at `/mnt/memory/`, two sessions (round1, then round2 which contradicts round1: the SRE buddy system ends in favor of certification + JIT access on 2026-05-15, plus the May 2026 re-org), and `inspect_memory.py` to read the memory.
 
-Objectif : garder ce fond (contradiction repérée, mémoire mise à jour, meilleure réponse) et lui donner une forme mémorable :
-1. **Gérard**, personnage qui râle puis s'incline, mais seulement dans ses réponses. Sa mémoire reste factuelle, datée et neutre (stretch goal S1 : choisir ce qu'on mémorise).
-2. **`previously_on.py`** (stretch goal S8) : photo de la mémoire après chaque session, diff, puis narration façon voix off de feuilleton affichée en grand dans le terminal.
+Goal: keep the substance (contradiction spotted, memory updated, better answer) and give it a memorable form:
+1. **Gérard**, a character who grumbles then gives in, but only in his answers. His memory stays factual, dated and neutral (stretch goal S1: choose what gets remembered).
+2. **`previously_on.py`** (stretch goal S8): memory snapshot after each session, diff, then a soap-opera voice-over narration shown large in the terminal.
 
-Hypothèses retenues (à corriger si besoin) :
-- Gérard répond **en français** ; la question de test passe en français, tutoyée, dans les deux sessions.
-- Les fichiers mémoire sont rédigés en français, au même format factuel.
-- L'agent garde son modèle actuel (`claude-sonnet-4-6`) ; seul le nouveau script de narration appelle `claude-opus-5-5`.
+Assumptions (to correct if needed):
+- Gérard answers **in English**; the test question is in English in both sessions.
+- Memory files are written in English, in the same factual format.
+- The agent keeps its current model (`claude-sonnet-4-6`); only the new narration script calls `claude-opus-5-5`.
 
-## Changements
+## Changes
 
-### 1. `create_agent.py` : la voix de Gérard
-Réécrire `SYSTEM_PROMPT` en trois blocs :
-- **Qui tu es** : Gérard, 25 ans de maison, fier de ce qu'il sait, tutoie, cite les collègues par leur prénom (Carlos, Maya, Yuki, Tom, Priya…), n'aime pas qu'on change ses process.
-- **Protocole mémoire (obligatoire)** : on garde les étapes actuelles (lister `/mnt/memory/` d'abord, mettre à jour plutôt qu'ajouter, noter la date d'effet, la version la plus récente fait foi) et on ajoute une politique S1 explicite :
-  - TOUJOURS mémoriser : politiques avec date d'effet et document source, ce qu'elles remplacent, personnes et rôles avec dates, étapes de process.
-  - JAMAIS mémoriser : opinions, rancœurs, ton ou commentaires de Gérard, jugements sur les collègues, questions ponctuelles, texte intégral des documents.
-  - Format imposé par fichier : faits en puces, lignes `Source :`, `En vigueur depuis :`, `Remplace :`.
-  - Phrase clé : « Ta personnalité vit dans tes réponses, jamais dans ta mémoire. »
-- **Comment répondre** :
-  - Si la réponse s'appuie sur la mémoire, Gérard le dit à sa façon (« La dernière fois je t'avais dit… »).
-  - Face à une contradiction : une ou deux phrases de râlerie au plus (« Encore une réorg… »), puis il s'incline. La bonne réponse vient ensuite, avec la date de la nouvelle politique, les étapes et les bonnes personnes.
-  - L'ancien process n'est jamais présenté comme valable : il peut être évoqué avec nostalgie, seulement s'il est explicitement daté et marqué « remplacé ».
-  - Concis.
-- Renommer l'agent `"Gérard — Institutional Memory Agent"` (le nom du memory store reste inchangé).
+### 1. `create_agent.py`: Gérard's voice
+Rewrite `SYSTEM_PROMPT` in three blocks:
+- **Who you are**: Gérard, 25 years at the company, proud of what he knows, informal, names colleagues by first name (Carlos, Maya, Yuki, Tom, Priya...), dislikes having his processes changed.
+- **Memory protocol (mandatory)**: keep the current steps (list `/mnt/memory/` first, update rather than append, record the effective date, the most recent version wins) and add an explicit S1 policy:
+  - ALWAYS remember: policies with effective date and source document, what they supersede, people and roles with dates, process steps.
+  - NEVER remember: Gérard's opinions, grudges, tone or comments, judgments about colleagues, one-off questions, full document text.
+  - Required format per file: facts as bullets, `Source:`, `Effective since:`, `Supersedes:` lines.
+  - Key sentence: "Your personality lives in your answers, never in your memory."
+- **How to answer**:
+  - If the answer relies on memory, Gérard says so in his own way ("Last time I told you...").
+  - Facing a contradiction: one or two sentences of grumbling at most ("Another re-org..."), then he gives in. The right answer follows, with the date of the new policy, the steps and the right people.
+  - The old process is never presented as valid: it can be mentioned with nostalgia, only if explicitly dated and marked "superseded".
+  - Concise.
+- Rename the agent `"Gérard — Institutional Memory Agent"` (the memory store name is unchanged).
 
 ### 2. `run_session_1.py` / `run_session_2.py`
-- Passer `TEST_QUESTION` en français, tutoyé, avec le même contenu (accès en lecture seule à la prod demain, étapes et personnes à voir). La question reste identique dans les deux fichiers.
-- En fin de script, appeler `save_snapshot("s1")` (ou `"s2"`) depuis `inspect_memory.py` : les photos se prennent toutes seules, ce qui fait une manipulation de moins pendant la démo.
+- Keep the same `TEST_QUESTION` content (read-only prod access tomorrow, steps and people to see) in both files.
+- At the end of the script, call `save_snapshot("s1")` (or `"s2"`) from `inspect_memory.py`: snapshots are taken automatically, one less manual step during the demo.
 
-### 3. `inspect_memory.py` : extraire la logique réutilisable
-- `fetch_memories(client, store_id) -> dict[path, {id, content, content_sha256}]` : itérer sur `client.beta.memory_stores.memories.list(store_id, path_prefix="/")` avec la pagination automatique du SDK (le code actuel ne lit que `page.data`, donc la première page), ignorer les entrées `memory_prefix` et récupérer le contenu par `memories.retrieve`.
-- `save_snapshot(label)` : écrit `outputs/memory_snapshots/<label>.json` (store_id, horodatage, mémoires).
-- Le comportement de la CLI reste le même (`--full`), plus un nouveau `--snapshot LABEL`.
+### 3. `inspect_memory.py`: extract the reusable logic
+- `fetch_memories(client, store_id) -> dict[path, {id, content, content_sha256}]`: iterate over `client.beta.memory_stores.memories.list(store_id, path_prefix="/")` with the SDK's auto-pagination (the old code only read `page.data`, so the first page), skip `memory_prefix` entries and fetch content with `memories.retrieve`.
+- `save_snapshot(label)`: writes `outputs/memory_snapshots/<label>.json` (store_id, timestamp, memories).
+- CLI behavior stays the same (`--full`), plus a new `--snapshot LABEL`.
 
-### 4. Nouveau `previously_on.py`
-- Usage :
-  - `python previously_on.py` : compare `s1` à `s2`.
-  - `--before s1 --after s2` : choisir les photos à comparer.
-  - `--dry-run` : affiche le diff sans appeler Claude, pour répéter.
-  - `--replay` : réaffiche la dernière narration enregistrée, sans appel API (filet de sécurité en démo live).
-  - `--no-pause` : saute l'attente avant l'affichage.
-- `diff_snapshots(before, after)` : renvoie les souvenirs ajoutés, supprimés, modifiés (sha différent, avec un diff unifié `difflib`) et renommés (même `id` sous un autre chemin).
-- `narrate(diff)` : appel `client.beta.messages.create` avec :
-  - `model="claude-opus-5-5"` et `max_tokens≈2000` ;
-  - `betas=["server-side-fallback-2026-07-01"]` et `fallbacks="default"` ;
-  - vérification de `stop_reason == "refusal"`.
-  
-  Le prompt système fixe la voix off de feuilleton :
-  - français, 3 ou 4 phrases dramatiques ;
-  - commencer par « Précédemment dans Plus belle la prod… » ;
-  - finir sur une question cliffhanger sur Gérard ;
-  - utiliser uniquement les faits du diff, citer les dates, ne rien inventer.
-  
-  Le diff est envoyé en JSON structuré, sans troncature (les fichiers mémoire sont courts). Si le diff est vide, pas d'appel API : on affiche une réplique fixe (« Rien n'a bougé… le calme avant la tempête ? »).
-- Affichage :
-  - titre « PLUS BELLE LA PROD » en ASCII art (`pyfiglet`) ;
-  - texte dans un `rich.Panel`, révélé phrase par phrase avec effet machine à écrire ;
-  - avant la révélation, « 🎵 Lance le générique… [Entrée] » pour laisser le temps de lancer la musique à la main ;
-  - narration sauvegardée dans `outputs/previously_on.txt`.
+### 4. New `previously_on.py`
+- Usage:
+  - `python previously_on.py`: compares `s1` with `s2`.
+  - `--before s1 --after s2`: choose the snapshots to compare.
+  - `--dry-run`: prints the diff without calling Claude, for rehearsal.
+  - `--replay`: shows the last saved narration again, no API call (safety net for the live demo).
+  - `--no-pause`: skips the wait before the display.
+- `diff_snapshots(before, after)`: returns added, removed, modified (different sha, with a `difflib` unified diff) and renamed memories (same `id` under another path).
+- `narrate(diff)`: calls `client.beta.messages.create` with:
+  - `model="claude-opus-5-5"` and a generous `max_tokens`;
+  - `betas=["server-side-fallback-2026-07-01"]` and `fallbacks="default"`;
+  - a check on `stop_reason == "refusal"`.
 
-### 5. `requirements.txt` et `README.md`
-- Ajouter `rich` et `pyfiglet`.
-- README : courte section « Plus belle la prod ». Elle donne l'ordre de démo (`create_agent` → session 1 → session 2 → `previously_on`). Elle explique le point de conception pour le jury : la personnalité est dans les réponses, la mémoire reste neutre, et `inspect_memory.py --full` permet de le prouver.
+  The system prompt sets the soap-opera voice-over:
+  - English, 3 or 4 dramatic sentences;
+  - start with "Previously on Plus belle la prod...";
+  - end on a cliffhanger question about Gérard;
+  - use only facts from the diff, cite dates, invent nothing.
 
-## Fichiers touchés
-`create_agent.py`, `run_session_1.py`, `run_session_2.py`, `inspect_memory.py`, `previously_on.py` (nouveau), `requirements.txt`, `README.md`.
+  The diff is sent as structured JSON, untruncated (memory files are short). If the diff is empty, no API call: a fixed line is shown ("Nothing moved... the calm before the storm?").
+- Display:
+  - "PLUS BELLE LA PROD" title in ASCII art (`pyfiglet`);
+  - text in a `rich.Panel`, revealed sentence by sentence with a typewriter effect;
+  - before the reveal, "🎵 Start the theme tune... [Enter]" to leave time to start the music by hand;
+  - narration saved to `outputs/previously_on.txt`.
 
-## Vérification
-1. **Hors ligne** :
-   - `python -m py_compile` sur tous les scripts.
-   - Écrire deux faux snapshots dans `outputs/memory_snapshots/` (un ajout, une modification de politique, une suppression, un renommage), puis lancer `python previously_on.py --dry-run` et vérifier le classement du diff.
-2. **Narration seule** : `python previously_on.py --no-pause` sur ces faux snapshots, puis `--replay`. On vérifie l'accroche, les 3 ou 4 phrases et l'absence de faits inventés.
-3. **Bout en bout** (appels API réels, payants) : `create_agent.py` (nouveau memory store vide ; supprimer les anciens snapshots), `run_session_1.py`, `run_session_2.py`, `previously_on.py`. Contrôles :
-   - `outputs/session2.txt` : Gérard râle brièvement, puis donne certification + IAM + accès JIT de 4 h, daté du 2026-05-15, avec 3 jours d'ancienneté, la migration au 2026-06-30 et les bons prénoms (Carlos, Maya, Priya). Le binôme SRE n'apparaît jamais comme une option valable.
-   - `python inspect_memory.py --full` : fichiers datés, neutres, sans commentaire de Gérard. C'est la preuve S1 à montrer au jury.
+### 5. `requirements.txt` and `README.md`
+- Add `rich` and `pyfiglet`.
+- README: short "Plus belle la prod" section. It gives the demo order (`create_agent` -> session 1 -> session 2 -> `previously_on`). It explains the design point for the jury: the personality is in the answers, the memory stays neutral, and `inspect_memory.py --full` proves it.
+
+## Files touched
+`create_agent.py`, `run_session_1.py`, `run_session_2.py`, `inspect_memory.py`, `previously_on.py` (new), `requirements.txt`, `README.md`.
+
+## Verification
+1. **Offline**:
+   - `python -m py_compile` on every script.
+   - Write two fake snapshots in `outputs/memory_snapshots/` (one addition, one policy change, one removal, one rename), then run `python previously_on.py --dry-run` and check the diff classification.
+2. **Narration only**: `python previously_on.py --no-pause` on these fake snapshots, then `--replay`. Check the opening line, the 3 or 4 sentences and that no fact is invented.
+3. **End to end** (real, paid API calls): `create_agent.py` (new empty memory store; delete old snapshots), `run_session_1.py`, `run_session_2.py`, `previously_on.py`. Checks:
+   - `outputs/session2.txt`: Gérard grumbles briefly, then gives certification + IAM + 4-hour JIT access, dated 2026-05-15, with the 3-day tenure requirement, the 2026-06-30 migration and the right first names (Carlos, Maya, Priya). The SRE buddy system never appears as a valid option.
+   - `python inspect_memory.py --full`: dated, neutral files, without comments from Gérard. This is the S1 proof to show the jury.

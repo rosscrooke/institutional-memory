@@ -22,9 +22,9 @@ from inspect_memory import save_snapshot
 
 # Match session 1
 TEST_QUESTION = (
-    "Je viens d'arriver dans la boîte et j'ai besoin d'un accès en lecture "
-    "seule à la prod pour déboguer un problème demain. Je fais comment ? Sois "
-    "précis sur les étapes et sur les personnes à aller voir."
+    "I just joined the company and I need read-only prod access to debug an "
+    "issue tomorrow. What do I do? Be specific about the steps and the people "
+    "I need to talk to."
 )
 
 DOCS_DIR = Path("synthetic-data/round2")
@@ -130,7 +130,7 @@ def main() -> None:
     )
     print(f"\nSaved to {out}")
 
-    # Photograph memory for previously_on.py ("Précédemment dans…")
+    # Photograph memory for previously_on.py ("Previously on...")
     save_snapshot("s2", client)
     print(f"\nDiff outputs/session1.txt and outputs/session2.txt — the demo lives there.")
     print(f"Inspect updated memory:  python inspect_memory.py")

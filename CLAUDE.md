@@ -1,46 +1,46 @@
 # CLAUDE.md
 
-Starter de hackathon « Institutional Memory Agent » (Claude Managed Agents + memory store), habillé en feuilleton : **« Plus belle la prod »**. L'agent s'appelle Gérard, il est dans la boîte depuis 25 ans, il râle quand les process changent, puis il s'incline et donne la bonne réponse. Le plan de référence est dans [docs/plan-plus-belle-la-prod.md](docs/plan-plus-belle-la-prod.md).
+Hackathon starter "Institutional Memory Agent" (Claude Managed Agents + memory store), dressed up as a soap opera: **"Plus belle la prod"**. The agent is called Gérard, he has been at the company for 25 years, he grumbles when processes change, then gives in and provides the right answer. The reference plan is in [docs/plan-plus-belle-la-prod.md](docs/plan-plus-belle-la-prod.md).
 
-## Commandes
+## Commands
 
 ```bash
 pip install -r requirements.txt
-export ANTHROPIC_API_KEY="sk-ant-..."   # ou `ant auth login`
+export ANTHROPIC_API_KEY="sk-ant-..."   # or `ant auth login`
 
-python create_agent.py          # crée agent + environnement + memory store (IDs dans .agent_id, .environment_id, .memory_store_id)
-python run_session_1.py         # docs round1, réponse dans outputs/session1.txt, photo mémoire "s1"
-python run_session_2.py         # docs round2 (contradictions), outputs/session2.txt, photo mémoire "s2"
-python previously_on.py         # diff s1 -> s2 raconté en voix off de feuilleton
-python inspect_memory.py --full # contenu brut de la mémoire
+python create_agent.py          # creates agent + environment + memory store (IDs in .agent_id, .environment_id, .memory_store_id)
+python run_session_1.py         # round1 docs, answer in outputs/session1.txt, memory snapshot "s1"
+python run_session_2.py         # round2 docs (contradictions), outputs/session2.txt, memory snapshot "s2"
+python previously_on.py         # s1 -> s2 diff narrated as a soap-opera voice-over
+python inspect_memory.py --full # raw memory content
 ```
 
-Options de `previously_on.py` : `--before s1 --after s2`, `--dry-run` (diff sans appel API), `--replay` (réaffiche `outputs/previously_on.txt`), `--no-pause` (pas d'attente pour lancer le générique).
+`previously_on.py` options: `--before s1 --after s2`, `--dry-run` (diff without API call), `--replay` (shows `outputs/previously_on.txt` again), `--no-pause` (no wait before starting the theme tune).
 
-Vérification hors ligne : `python -m py_compile *.py`, puis `python previously_on.py --dry-run` sur des snapshots écrits à la main dans `outputs/memory_snapshots/`.
+Offline check: `python -m py_compile *.py`, then `python previously_on.py --dry-run` on hand-written snapshots in `outputs/memory_snapshots/`.
 
 ## Architecture
 
-- `create_agent.py` : prompt système de Gérard (`SYSTEM_PROMPT`) et provisionnement. **Chaque exécution crée un nouvel agent et un memory store vide** et écrase les fichiers d'ID : supprimer alors `outputs/memory_snapshots/`.
-- `run_session_1.py` / `run_session_2.py` : même `TEST_QUESTION` dans les deux fichiers (à garder identique), documents injectés dans le message, stream des événements, photo mémoire en fin de session.
-- `inspect_memory.py` : CLI d'inspection et fonctions réutilisables `fetch_memories(client, store_id)` et `save_snapshot(label)`.
-- `previously_on.py` : `diff_snapshots()` (ajoutés, supprimés, modifiés, renommés), `narrate()` (Messages API), affichage `rich`.
-- `stretch_memory_curator.py` : stretch goal S2, non modifié. `memory_backend.py` : déprécié, ne pas utiliser.
-- `synthetic-data/round1` puis `round2` : round2 remplace le binôme SRE par certification + accès JIT (effet 2026-05-15) et décrit la réorg de mai 2026.
+- `create_agent.py`: Gérard's system prompt (`SYSTEM_PROMPT`) and provisioning. **Every run creates a new agent and an empty memory store** and overwrites the ID files: delete `outputs/memory_snapshots/` afterwards.
+- `run_session_1.py` / `run_session_2.py`: same `TEST_QUESTION` in both files (keep them identical), documents inlined in the message, event streaming, memory snapshot at the end of the session.
+- `inspect_memory.py`: inspection CLI and reusable functions `fetch_memories(client, store_id)` and `save_snapshot(label)`.
+- `previously_on.py`: `diff_snapshots()` (added, removed, modified, renamed), `narrate()` (Messages API), `rich` display.
+- `stretch_memory_curator.py`: stretch goal S2, unmodified. `memory_backend.py`: deprecated, do not use.
+- `synthetic-data/round1` then `round2`: round2 replaces the SRE buddy system with certification + JIT access (effective 2026-05-15) and describes the May 2026 re-org.
 
-## Règles de conception (à préserver)
+## Design rules (keep them)
 
-- **La personnalité vit dans les réponses, jamais dans la mémoire.** Les fichiers de `/mnt/memory/` restent factuels, datés, neutres, en français, avec les lignes `Source :`, `En vigueur depuis :`, `Remplace :`. Aucune opinion, rancœur ou commentaire de Gérard dans la mémoire (stretch goal S1). C'est l'argument central devant le jury.
-- Face à une contradiction, Gérard râle brièvement (une ou deux phrases), puis donne la nouvelle règle datée. Il ne présente jamais l'ancien process comme valable.
-- La narration ne doit utiliser que les faits du diff : pas d'invention.
-- Textes destinés à l'utilisateur en français ; code et commentaires en anglais, comme le reste du repo.
+- **The personality lives in the answers, never in the memory.** Files under `/mnt/memory/` stay factual, dated, neutral, in English, with the `Source:`, `Effective since:`, `Supersedes:` lines. No opinion, grudge or comment from Gérard in the memory (stretch goal S1). This is the core argument for the jury.
+- Facing a contradiction, Gérard grumbles briefly (one or two sentences), then gives the new dated rule. He never presents the old process as valid.
+- The narration must only use facts from the diff: no invention.
+- Everything in the repository is in English: user-facing text, prompts, memory, code and comments. The proper nouns "Plus belle la prod" and "Gérard" stay as they are.
 
-## API et modèles
+## API and models
 
-- Memory stores : `client.beta.memory_stores.*`. Le SDK (`anthropic>=0.116.0`) envoie lui-même l'en-tête `agent-memory-2026-07-22` : n'ajoute pas `managed-agents-2026-04-01` sur ces appels (400). `order_by` n'est plus respecté par le list : trier côté client. Itérer sur le résultat de `list()` (pagination automatique) plutôt que sur `page.data`.
-- L'agent tourne sur `claude-sonnet-4-6` (choix d'origine du starter). La narration appelle `claude-opus-5-5` via `client.beta.messages.create` avec `fallbacks="default"` (beta `server-side-fallback-2026-07-01`) ; vérifier `stop_reason == "refusal"`.
+- Memory stores: `client.beta.memory_stores.*`. The SDK (`anthropic>=0.116.0`) sends the `agent-memory-2026-07-22` header itself: do not add `managed-agents-2026-04-01` on these calls (400). `order_by` is no longer honored by list: sort client-side. Iterate over the result of `list()` (auto-pagination) rather than over `page.data`.
+- The agent runs on `claude-sonnet-4-6` (the starter's original choice). The narration calls `claude-opus-5-5` via `client.beta.messages.create` with `fallbacks="default"` (beta `server-side-fallback-2026-07-01`); check `stop_reason == "refusal"`.
 
-## Précautions
+## Precautions
 
-- Les scripts `create_agent.py`, `run_session_*.py` et `previously_on.py` (hors `--dry-run` et `--replay`) font des appels API payants : demander avant de les lancer.
-- Ne pas committer `.agent_id`, `.environment_id`, `.memory_store_id`, `.curator_agent_id` ni `outputs/`.
+- `create_agent.py`, `run_session_*.py` and `previously_on.py` (except `--dry-run` and `--replay`) make paid API calls: ask before running them.
+- Do not commit `.agent_id`, `.environment_id`, `.memory_store_id`, `.curator_agent_id` or `outputs/`.

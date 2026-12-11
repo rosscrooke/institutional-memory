@@ -4,6 +4,6 @@
 # 2026-07-22 cutover so cached/offline installs don't fall behind.
 anthropic>=0.116.0
 python-dotenv>=1.0.0
-# « Précédemment dans Plus belle la prod… » (previously_on.py)
+# "Previously on Plus belle la prod..." (previously_on.py)
 rich>=13.0.0
 pyfiglet>=1.0.0

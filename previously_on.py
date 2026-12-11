@@ -1,5 +1,5 @@
 """
-« Précédemment dans Plus belle la prod… » — stretch goal S8, the memory diff.
+"Previously on Plus belle la prod..." — stretch goal S8, the memory diff.
 
 Compares two snapshots of the memory store (taken automatically at the end of
 run_session_1.py and run_session_2.py, or by hand with
@@ -39,30 +39,29 @@ NARRATION_PATH = Path("outputs/previously_on.txt")
 NARRATOR_MODEL = "claude-opus-5-5"
 SHOW_TITLE = "PLUS BELLE LA PROD"
 EMPTY_RECAP = (
-    "Précédemment dans Plus belle la prod… Rien n'a bougé dans la mémoire de "
-    "Gérard. Pas une virgule, pas une réorg. Le calme avant la tempête ?"
+    "Previously on Plus belle la prod... Nothing moved in Gérard's memory. "
+    "Not a comma, not a re-org. The calm before the storm?"
 )
 
 NARRATOR_PROMPT = """\
-Tu es la voix off du générique de « Plus belle la prod », un feuilleton qui se
-passe dans une entreprise tech. Le personnage principal est Gérard, 25 ans de
-maison, qui connaît tout le monde et déteste qu'on change ses process.
+You are the opening voice-over of "Plus belle la prod", a soap opera set in a
+tech company. The main character is Gérard, 25 years at the company, who knows
+everyone and hates having his processes changed.
 
-On te donne le diff de la mémoire de Gérard entre deux épisodes : souvenirs
-ajoutés, modifiés, supprimés ou renommés. Raconte ce qui a changé comme le
-résumé « Précédemment dans… » d'un feuilleton.
+You get the diff of Gérard's memory between two episodes: memories added,
+modified, removed or renamed. Tell what changed like the "Previously on..."
+recap of a soap opera.
 
-Règles :
-- En français, trois ou quatre phrases dramatiques, pas plus.
-- Commence exactement par « Précédemment dans Plus belle la prod… ».
-- Termine par une question cliffhanger sur Gérard.
-- N'utilise que les faits présents dans le diff : règles, dates, personnes,
-  rôles. Cite les dates quand elles y figurent. N'invente aucun fait, aucun
-  personnage, aucun incident absent du diff.
-- Le drame vient du ton (institutions déchues, nouveaux régimes, cartes
-  redistribuées), pas de faits ajoutés.
-- Réponds uniquement par le texte du résumé : ni titre, ni guillemets, ni
-  commentaire.
+Rules:
+- In English, three or four dramatic sentences, no more.
+- Start exactly with "Previously on Plus belle la prod...".
+- End with a cliffhanger question about Gérard.
+- Only use facts present in the diff: rules, dates, people, roles. Cite the
+  dates when they appear. Do not invent any fact, character or incident that
+  is absent from the diff.
+- The drama comes from the tone (fallen institutions, new regimes, cards
+  reshuffled), not from added facts.
+- Reply with the recap text only: no title, no quotes, no commentary.
 """
 
 console = Console()
@@ -163,9 +162,9 @@ def is_empty(diff: dict) -> bool:
 
 
 def print_diff(diff: dict) -> None:
-    console.rule(f"[bold]Diff mémoire {diff['before']} → {diff['after']}")
+    console.rule(f"[bold]Memory diff {diff['before']} → {diff['after']}")
     if is_empty(diff):
-        console.print("[dim](aucun changement)")
+        console.print("[dim](no changes)")
         return
 
     def show_patch(patch: str) -> None:
@@ -178,14 +177,14 @@ def print_diff(diff: dict) -> None:
             console.print(Text("    " + line, style=style))
 
     for m in diff["added"]:
-        console.print(f"[bold green]+ ajouté[/]    {m['path']}")
+        console.print(f"[bold green]+ added[/]     {m['path']}")
     for m in diff["modified"]:
-        console.print(f"[bold yellow]~ modifié[/]   {m['path']}")
+        console.print(f"[bold yellow]~ modified[/]  {m['path']}")
         show_patch(m["diff"])
     for m in diff["removed"]:
-        console.print(f"[bold red]- supprimé[/]  {m['path']}")
+        console.print(f"[bold red]- removed[/]   {m['path']}")
     for m in diff["renamed"]:
-        console.print(f"[bold cyan]> renommé[/]   {m['from']} → {m['to']}")
+        console.print(f"[bold cyan]> renamed[/]   {m['from']} → {m['to']}")
         if m["diff"]:
             show_patch(m["diff"])
 
@@ -209,8 +208,8 @@ def narrate(diff: dict) -> str:
             {
                 "role": "user",
                 "content": (
-                    "Voici le diff de la mémoire de Gérard entre les deux "
-                    "épisodes :\n\n<memory_diff>\n"
+                    "Here is the diff of Gérard's memory between the two "
+                    "episodes:\n\n<memory_diff>\n"
                     + json.dumps(diff, ensure_ascii=False, indent=2)
                     + "\n</memory_diff>"
                 ),
@@ -218,10 +217,10 @@ def narrate(diff: dict) -> str:
         ],
     )
     if response.stop_reason == "refusal":
-        raise SystemExit("La voix off a refusé de lire ce texte (stop_reason=refusal).")
+        raise SystemExit("The narrator refused to read this text (stop_reason=refusal).")
     text = "".join(b.text for b in response.content if b.type == "text").strip()
     if not text:
-        raise SystemExit(f"Narration vide (stop_reason={response.stop_reason}).")
+        raise SystemExit(f"Empty narration (stop_reason={response.stop_reason}).")
     return text
 
 
@@ -239,34 +238,27 @@ def title_art() -> str:
         return f"★  {SHOW_TITLE}  ★"
 
 
-def wrap_french(text: str, width: int) -> str:
-    """Wrap text ourselves so "?", "!", ":", ";" and "»" never start a line.
-
-    Rich treats non-breaking spaces as break points, so the French space before
-    those signs is protected with a placeholder during wrapping.
-    """
-    guard = "\x07"
-    protected = re.sub(r" ([?!:;»])", guard + r"\1", text).replace("« ", "«" + guard)
-    lines = textwrap.wrap(protected, width=max(width, 20))
-    return "\n".join(lines).replace(guard, " ")
+def wrap_text(text: str, width: int) -> str:
+    """Wrap text ourselves so Rich renders the centered panel line by line."""
+    return "\n".join(textwrap.wrap(text, width=max(width, 20)))
 
 
 def recap_panel(text: str) -> Panel:
     inner_width = console.width - 12  # borders + horizontal padding
     body = Text(
-        wrap_french(text, inner_width), style="bold italic", justify="center", no_wrap=True
+        wrap_text(text, inner_width), style="bold italic", justify="center", no_wrap=True
     )
     return Panel(
         Align.center(body, vertical="middle"),
         border_style="magenta",
         padding=(1, 4),
-        title="[bold magenta]Précédemment dans…",
+        title="[bold magenta]Previously on...",
     )
 
 
 def show_recap(text: str, pause: bool) -> None:
     if pause and sys.stdin.isatty():
-        console.input("\n[bold magenta]🎵  Lance le générique… puis [Entrée][/] ")
+        console.input("\n[bold magenta]🎵  Start the theme tune... then [Enter][/] ")
 
     console.clear()
     console.print(Text(title_art(), style="bold magenta"), justify="center")
@@ -289,7 +281,7 @@ def show_recap(text: str, pause: bool) -> None:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="« Précédemment dans Plus belle la prod… »")
+    parser = argparse.ArgumentParser(description="Previously on Plus belle la prod...")
     parser.add_argument("--before", default="s1", help="label of the older snapshot")
     parser.add_argument("--after", default="s2", help="label of the newer snapshot")
     parser.add_argument("--dry-run", action="store_true", help="show the diff only")
@@ -315,7 +307,7 @@ def main() -> None:
     else:
         if not os.environ.get("ANTHROPIC_API_KEY"):
             console.print("[dim]ANTHROPIC_API_KEY unset: relying on another credential source.")
-        with console.status("La voix off s'éclaircit la gorge…"):
+        with console.status("The narrator clears their throat..."):
             text = narrate(diff)
 
     NARRATION_PATH.parent.mkdir(parents=True, exist_ok=True)
