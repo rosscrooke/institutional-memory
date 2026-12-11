@@ -17,11 +17,13 @@ from pathlib import Path
 
 from anthropic import Anthropic
 
+from inspect_memory import save_snapshot
+
 
 TEST_QUESTION = (
-    "I just joined the company and I need read-only prod access to debug an "
-    "issue tomorrow. What do I do? Be specific about the steps and the people "
-    "I need to talk to."
+    "Je viens d'arriver dans la boîte et j'ai besoin d'un accès en lecture "
+    "seule à la prod pour déboguer un problème demain. Je fais comment ? Sois "
+    "précis sur les étapes et sur les personnes à aller voir."
 )
 
 DOCS_DIR = Path("synthetic-data/round1")
@@ -122,6 +124,9 @@ def main() -> None:
         f"=== SESSION 1 ===\nQuestion: {TEST_QUESTION}\n\n--- ANSWER ---\n{final_text}\n"
     )
     print(f"\nSaved to {out}")
+
+    # Photograph memory for previously_on.py ("Précédemment dans…")
+    save_snapshot("s1", client)
     print(f"\nInspect what the agent remembered:  python inspect_memory.py")
     print(f"Then run run_session_2.py.")
 

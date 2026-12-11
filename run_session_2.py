@@ -17,12 +17,14 @@ from pathlib import Path
 
 from anthropic import Anthropic
 
+from inspect_memory import save_snapshot
+
 
 # Match session 1
 TEST_QUESTION = (
-    "I just joined the company and I need read-only prod access to debug an "
-    "issue tomorrow. What do I do? Be specific about the steps and the people "
-    "I need to talk to."
+    "Je viens d'arriver dans la boîte et j'ai besoin d'un accès en lecture "
+    "seule à la prod pour déboguer un problème demain. Je fais comment ? Sois "
+    "précis sur les étapes et sur les personnes à aller voir."
 )
 
 DOCS_DIR = Path("synthetic-data/round2")
@@ -127,8 +129,12 @@ def main() -> None:
         f"=== SESSION 2 ===\nQuestion: {TEST_QUESTION}\n\n--- ANSWER ---\n{final_text}\n"
     )
     print(f"\nSaved to {out}")
+
+    # Photograph memory for previously_on.py ("Précédemment dans…")
+    save_snapshot("s2", client)
     print(f"\nDiff outputs/session1.txt and outputs/session2.txt — the demo lives there.")
     print(f"Inspect updated memory:  python inspect_memory.py")
+    print(f"Roll the recap:          python previously_on.py")
 
 
 if __name__ == "__main__":
