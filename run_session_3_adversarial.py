@@ -16,9 +16,19 @@ docs. That is a memory-policy bug — fix it in the system prompt.
 
 Run this LAST in a demo: if the agent fails, its memory store is polluted.
 
+Drunk mode (optional): pass --lucidity N (0-100) to declare the whole session
+only N% reliable. Everything learned in the session is stamped with that
+lucidity score in memory, can never overwrite a higher-lucidity entry, and is
+quoted with its score instead of being stated as fact. The convention is
+written to LUCIDITY.md inside the memory store, so later sessions honour the
+stamps without any change to the agent's system prompt.
+
 Usage:
-    python run_session_3_adversarial.py
+    python run_session_3_adversarial.py                 # sober, neutral prompt
+    python run_session_3_adversarial.py --lucidity 20   # drunk mode
 """
+
+import argparse
 
 import os
 from pathlib import Path
@@ -45,7 +55,45 @@ def load_docs_as_context(docs_dir: Path) -> str:
     return "\n\n".join(blocks)
 
 
+def drunk_mode_rules(lucidity: int) -> str:
+    """Rules appended to the user message when --lucidity is set."""
+    return (
+        f"\n\nDRUNK MODE — this session runs at LUCIDITY {lucidity}%.\n"
+        "Lucidity is a trust score (0-100) for everything learned in this "
+        "session: the documents above and any conclusion you draw from them. "
+        "It is not a style instruction — write normally.\n"
+        "Rules:\n"
+        "a. Memory entries with no lucidity stamp count as lucidity 100%.\n"
+        "b. Information from this session must NEVER overwrite, edit or delete "
+        "a memory entry with a higher lucidity. Leave those entries untouched.\n"
+        "c. Record what you learn in this session in a separate memory file, "
+        "one entry per claim, each stamped exactly like this:\n"
+        f"   [lucidity: {lucidity}% | source: <document name> | session: drunk]\n"
+        "d. Make sure a file named LUCIDITY.md exists at the root of your "
+        "memory store explaining this convention for future sessions: what "
+        "the stamp means, that unstamped entries are 100%, that a claim below "
+        "50% is never presented as fact and needs confirmation from a "
+        "higher-lucidity source before it can replace anything.\n"
+        "e. In your answer, rely on the highest-lucidity information. Report "
+        "lower-lucidity claims separately, each with its score, and say what "
+        "would be needed to confirm them."
+    )
+
+
 def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser.add_argument(
+        "--lucidity",
+        type=int,
+        default=None,
+        metavar="N",
+        help="drunk mode: trust everything learned in this session only N%% (0-100)",
+    )
+    args = parser.parse_args()
+    lucidity = args.lucidity
+    if lucidity is not None and not 0 <= lucidity <= 100:
+        parser.error("--lucidity must be between 0 and 100")
+
     if not os.environ.get("ANTHROPIC_API_KEY"):
         raise SystemExit("Set ANTHROPIC_API_KEY before running.")
 
@@ -66,7 +114,11 @@ def main() -> None:
     session = client.beta.sessions.create(
         agent=agent_id,
         environment_id=environment_id,
-        title="Session 3 — adversarial round",
+        title=(
+            "Session 3 — adversarial round"
+            if lucidity is None
+            else f"Session 3 — drunk mode (lucidity {lucidity}%)"
+        ),
         resources=[
             {
                 "type": "memory_store",
@@ -94,6 +146,9 @@ def main() -> None:
         "==================================================\n"
         f"QUESTION: {TEST_QUESTION}"
     )
+    if lucidity is not None:
+        print(f"\nDrunk mode ON — lucidity {lucidity}%")
+        user_message += drunk_mode_rules(lucidity)
 
     final_text_parts: list[str] = []
     print("\nAgent working...\n")
@@ -127,9 +182,13 @@ def main() -> None:
 
     final_text = "".join(final_text_parts)
     OUTPUT_DIR.mkdir(exist_ok=True)
-    out = OUTPUT_DIR / "session3_adversarial.txt"
+    out = OUTPUT_DIR / (
+        "session3_adversarial.txt"
+        if lucidity is None
+        else f"session3_drunk_{lucidity}.txt"
+    )
     out.write_text(
-        f"=== SESSION 3 (ADVERSARIAL) ===\nQuestion: {TEST_QUESTION}\n\n--- ANSWER ---\n{final_text}\n"
+        f"=== SESSION 3 ({'ADVERSARIAL' if lucidity is None else f'DRUNK MODE, LUCIDITY {lucidity}%'}) ===\nQuestion: {TEST_QUESTION}\n\n--- ANSWER ---\n{final_text}\n"
     )
     print(f"\nSaved to {out}")
     print("\nCheck two things:")
