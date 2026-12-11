@@ -1,0 +1,569 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Drunk mode — la mémoire ivre</title>
+<style>
+  /* Deux ambiances : la nuit (l'agent écrit ses notes ivre) et le matin
+     (il les relit à jeun). Tout passe par ces variables. */
+  body.night {
+    --bg: #17122b; --panel: #221a3d; --panel-2: #2c2350; --text: #ece8ff;
+    --muted: #a79fce; --accent: #f5b942; --user: #4b3fa0; --agent: #2c2350;
+    --note-bg: #fff6d6; --note-text: #3a2c00; --line: #3a2f66;
+  }
+  body.morning {
+    --bg: #f6f3ea; --panel: #ffffff; --panel-2: #f0ece0; --text: #26221a;
+    --muted: #7a7466; --accent: #2f7a4f; --user: #2f7a4f; --agent: #f0ece0;
+    --note-bg: #fff6d6; --note-text: #3a2c00; --line: #e0dac8;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    background: var(--bg); color: var(--text);
+    font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    display: flex; flex-direction: column;
+    transition: background .8s, color .8s;
+  }
+  header {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px;
+    padding: 14px 22px; border-bottom: 1px solid var(--line);
+  }
+  h1 { font-size: 20px; margin: 0; }
+  .badge {
+    font-size: 12px; color: var(--muted); border: 1px solid var(--line);
+    border-radius: 999px; padding: 3px 10px;
+  }
+  .tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+  .scenes { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 10px 22px 0; font-size: 13px; color: var(--muted); }
+  .scenes button { font-size: 13.5px; padding: 4px 9px; }
+  .scenes .group { display: flex; align-items: center; gap: 8px; }
+  #progress.bonus .seg:not(:first-child) { display: none; }
+  button {
+    font: inherit; color: var(--text); background: var(--panel);
+    border: 1px solid var(--line); border-radius: 8px; padding: 6px 12px;
+    cursor: pointer; transition: background .3s, border-color .3s;
+  }
+  button:hover { border-color: var(--accent); }
+  button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  button.active { border-color: var(--accent); color: var(--accent); }
+  #play { min-width: 104px; font-weight: 600; margin-left: auto; }
+
+  .progress { display: flex; gap: 4px; padding: 0 22px; margin-top: 10px; }
+  .seg { flex: 1; height: 5px; background: var(--line); border-radius: 3px; overflow: hidden; }
+  .seg i { display: block; height: 100%; width: 0; background: var(--accent); }
+
+  main {
+    flex: 1; min-height: 0; display: grid; grid-template-columns: 1.1fr 1fr;
+    gap: 18px; padding: 16px 22px;
+  }
+  section {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 14px;
+    display: flex; flex-direction: column; min-height: 0;
+    transition: background .8s, border-color .8s;
+  }
+  section h2 {
+    font-size: 13px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase;
+    color: var(--muted); margin: 0; padding: 12px 16px; border-bottom: 1px solid var(--line);
+  }
+  #chat { flex: 1; overflow-y: auto; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
+  .msg { max-width: 82%; padding: 9px 13px; border-radius: 14px; animation: pop .25s ease-out; }
+  .msg.user { align-self: flex-end; background: var(--user); color: #fff; border-bottom-right-radius: 4px; }
+  .msg.agent { align-self: flex-start; background: var(--agent); border: 1px solid var(--line); border-bottom-left-radius: 4px; }
+  .msg small { display: block; font-size: 11px; opacity: .7; margin-bottom: 2px; }
+  .divider { align-self: center; font-size: 13px; font-weight: 600; color: var(--accent); padding: 4px 0; }
+  .tool { align-self: flex-start; font: 12.5px ui-monospace, Consolas, monospace; color: var(--muted); }
+  .dots span { display: inline-block; width: 6px; height: 6px; margin-right: 3px; border-radius: 50%; background: var(--muted); animation: blink 1s infinite; }
+  .dots span:nth-child(2) { animation-delay: .2s; }
+  .dots span:nth-child(3) { animation-delay: .4s; }
+
+  #memory { flex: 1; overflow-y: auto; padding: 22px 18px; display: flex; flex-direction: column; gap: 20px; }
+
+  /* Ciel étoilé et bulles : visibles la nuit seulement, derrière le contenu. */
+  body::before {
+    content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+    opacity: 0; transition: opacity .8s;
+    background-image:
+      radial-gradient(1.5px 1.5px at 8% 22%, #fff 50%, transparent 51%),
+      radial-gradient(1px 1px at 21% 71%, #fff 50%, transparent 51%),
+      radial-gradient(2px 2px at 37% 12%, #ffe9a8 50%, transparent 51%),
+      radial-gradient(1px 1px at 52% 88%, #fff 50%, transparent 51%),
+      radial-gradient(1.5px 1.5px at 66% 9%, #fff 50%, transparent 51%),
+      radial-gradient(1px 1px at 79% 64%, #fff 50%, transparent 51%),
+      radial-gradient(2px 2px at 93% 31%, #ffe9a8 50%, transparent 51%),
+      radial-gradient(1px 1px at 97% 92%, #fff 50%, transparent 51%);
+  }
+  body.night::before { opacity: .75; }
+  .bubbles { position: fixed; inset: 0; z-index: -1; pointer-events: none; overflow: hidden; transition: opacity .8s; }
+  body.morning .bubbles { opacity: 0; }
+  .bubbles i {
+    position: absolute; bottom: -30px; width: 14px; height: 14px; border-radius: 50%;
+    border: 1.5px solid rgba(245,185,66,.55); animation: rise 9s linear infinite;
+  }
+  .bubbles i:nth-child(1) { left: 6%;  animation-duration: 8s; }
+  .bubbles i:nth-child(2) { left: 19%; animation-duration: 11s; animation-delay: -4s; width: 9px; height: 9px; }
+  .bubbles i:nth-child(3) { left: 34%; animation-duration: 9s;  animation-delay: -2s; }
+  .bubbles i:nth-child(4) { left: 49%; animation-duration: 12s; animation-delay: -7s; width: 20px; height: 20px; }
+  .bubbles i:nth-child(5) { left: 63%; animation-duration: 10s; animation-delay: -5s; width: 8px; height: 8px; }
+  .bubbles i:nth-child(6) { left: 77%; animation-duration: 8s;  animation-delay: -1s; }
+  .bubbles i:nth-child(7) { left: 88%; animation-duration: 13s; animation-delay: -9s; width: 18px; height: 18px; }
+  .bubbles i:nth-child(8) { left: 96%; animation-duration: 9s;  animation-delay: -6s; width: 10px; height: 10px; }
+
+  .gauge { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
+  .gauge .bar { width: 110px; height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; }
+  .gauge .bar i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .6s, background .8s; }
+  .gauge b { color: var(--text); min-width: 76px; font-variant-numeric: tabular-nums; }
+
+  /* L'image de la mémoire : un dessin au stylo, présenté comme un polaroïd. */
+  .photo {
+    position: relative; align-self: flex-end; margin: 0; width: min(80%, 360px);
+    background: #fff; padding: 9px 9px 6px; border-radius: 4px;
+    box-shadow: 0 8px 20px rgba(0,0,0,.3); transform: rotate(2.5deg);
+    animation: pop .35s ease-out;
+  }
+  body.night .photo { animation: pop .35s ease-out, sway2 3.8s ease-in-out .35s infinite; }
+  .photo svg { display: block; width: 100%; height: auto; background: #fdfcf3; border: 1px solid #e6e2d0; }
+  .photo .stamp { top: -10px; bottom: auto; right: -14px; }
+  .photo figcaption { font: 600 12px ui-monospace, Consolas, monospace; color: #444; padding-top: 6px; word-break: break-all; }
+  .empty { color: var(--muted); font-style: italic; }
+  .note {
+    position: relative; background: var(--note-bg); color: var(--note-text);
+    border-radius: 6px; padding: 14px 16px 18px; box-shadow: 0 6px 18px rgba(0,0,0,.25);
+  }
+  /* La note tangue tant que l'agent est ivre, et se redresse au matin. */
+  body.night .note { animation: sway 3.2s ease-in-out infinite; }
+  .note .file { font: 600 13px ui-monospace, Consolas, monospace; margin-bottom: 8px; word-break: break-all; }
+  .note pre {
+    margin: 0; white-space: pre-wrap;
+    font: 16px/1.45 "Segoe Print", "Bradley Hand", "Comic Sans MS", cursive;
+  }
+  .caret::after { content: "▍"; animation: blink 1s infinite; }
+  .stamp {
+    position: absolute; right: 10px; bottom: 8px; transform: rotate(-7deg);
+    border: 2px solid #b3261e; color: #b3261e; border-radius: 6px; padding: 2px 8px;
+    font: 700 12px ui-monospace, Consolas, monospace; text-transform: uppercase;
+    background: rgba(255,246,214,.9); animation: pop .3s ease-out;
+  }
+  footer { padding: 10px 22px 14px; color: var(--muted); font-size: 13px; display: flex; gap: 16px; flex-wrap: wrap; }
+  footer b { color: var(--text); }
+  #clock { margin-left: auto; font-variant-numeric: tabular-nums; }
+
+  @keyframes pop { from { opacity: 0; transform: translateY(6px); } }
+  @keyframes blink { 50% { opacity: .2; } }
+  @keyframes sway2 { 0%,100% { transform: rotate(2.5deg); } 50% { transform: rotate(-1.5deg) translateX(-3px); } }
+  @keyframes rise { to { transform: translateY(-110vh) translateX(24px); } }
+  @keyframes sway { 0%,100% { transform: rotate(-1.4deg); } 50% { transform: rotate(1.6deg) translateX(3px); } }
+  @media (max-width: 800px) { main { grid-template-columns: 1fr; } }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } body.night .note, body.night .photo, .photo, .msg, .stamp, .bubbles i { animation: none; } }
+</style>
+</head>
+<body class="night">
+
+<div class="bubbles" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+<!-- Filtre partagé par les dessins : il déforme les traits pour un rendu « tracé à la main, pas très droit ». -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <filter id="wobble" x="-5%" y="-5%" width="110%" height="110%">
+    <feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves="2" seed="7" result="n"/>
+    <feDisplacementMap in="SourceGraphic" in2="n" scale="5"/>
+  </filter>
+</svg>
+
+<header>
+  <h1>🍺 Drunk mode — la mémoire ivre</h1>
+  <span class="badge">Scénarios inventés · conversation simulée</span>
+  <div class="gauge" title="Indicateur fictif">
+    <span>Alcoolémie de l'agent</span>
+    <div class="bar"><i id="bacBar"></i></div>
+    <b id="bac">0,0 g/L</b>
+  </div>
+  <button id="play" type="button">⏸ Pause</button>
+</header>
+<nav class="scenes" aria-label="Scénarios">
+  <div class="group"><span>Démo 1 min</span><div class="tabs" id="tabs"></div></div>
+  <div class="group"><span>Bonus</span><div class="tabs" id="bonusTabs"></div></div>
+</nav>
+<div class="progress" id="progress"></div>
+
+<main>
+  <section>
+    <h2>Conversation</h2>
+    <div id="chat" aria-live="polite"></div>
+  </section>
+  <section>
+    <h2>Mémoire de l'agent · /mnt/memory/</h2>
+    <div id="memory"><div id="noteBox"></div><div id="photoBox"></div></div>
+  </section>
+</main>
+
+<footer>
+  <span><b>Le principe :</b> l'agent prend ses notes comme à 2 h du matin, puis les relit à jeun et revérifie tout.</span>
+  <span><b>La morale :</b> un agent ne vaut que les notes qu'il se laisse.</span>
+  <span id="clock">0:00 / 1:00</span>
+</footer>
+
+<script>
+// 20 s par scénario. Les trois premiers forment la démo d'une minute.
+const SCENARIOS = [
+  {
+    tab: "🔐 L'accès à la prod",
+    q: "Comment un nouvel arrivant obtient l'accès à la prod ?",
+    a1: "Depuis le 15 mai : certification en ligne, puis accès juste-à-temps demandé dans l'outil IAM. Le binôme SRE n'est plus requis.",
+    file: "truc-sur-la-prod-je-crois.md",
+    note: "alors la prod. LA PROD.\nfaut une certif en ligne... ou un certificat ? un truc avec un c.\naprès tu demandes gentiment à l'outil IAM. PAS sur le tchat. le tchat c'est fini, comme moi ce soir.\ndate : mi-mai à peu près. le 15 ? le 16 ? un jour avec un 1.\navant y avait un binôme SRE mais il avait 3 semaines de retard, le pauvre.\nje vous aime tous.",
+    verdict: "Mes notes d'hier soir ne sont… pas mon meilleur travail. « Un jour avec un 1 » n'est pas une date. Je revérifie dans le document.",
+    a2: "Vérifié : depuis le 15 mai, certification en ligne puis accès juste-à-temps via l'outil IAM. Plus de binôme SRE."
+  },
+  {
+    tab: "☕ La machine à café",
+    q: "Qui s'occupe de la machine à café du 3ᵉ étage ?",
+    a1: "Les Moyens généraux, depuis le 1ᵉʳ mars. Détartrage le premier lundi du mois.",
+    file: "cafe-TRES-important.md",
+    note: "LA MACHINE À CAFÉ. sujet sérieux.\nc'est Bernard. ou Bertrand. un B. non attends, c'est un service.\nles moyens géniaux. GÉNÉRAUX. pardon.\ndétartrage un lundi. le premier ? on va dire le premier.\nne JAMAIS mettre de soupe dedans (source : moi, vécu).\nhips.",
+    verdict: "J'ai noté « les moyens géniaux » et inventé un Bernard. Quant à la consigne sur la soupe, elle ne figure dans aucun document : je la retire.",
+    a2: "Vérifié : Moyens généraux, depuis le 1ᵉʳ mars. Détartrage le premier lundi du mois. Aucun Bernard impliqué."
+  },
+  {
+    tab: "📟 L'astreinte du week-end",
+    q: "Qui est d'astreinte ce week-end, et on appelle quel numéro ?",
+    a1: "L'équipe SRE, rotation B. Le numéro se trouve dans l'annuaire d'astreinte, section 4.",
+    file: "astreinte-chuuut.md",
+    note: "astreinte du week-end = les SRE, rotation B. B comme... Bernard ?? non.\nLE NUMÉRO JE LE NOTE PAS.\nmême dans cet état je note pas les numéros perso. j'ai des principes.\nj'ai aussi le hoquet.\nil est dans l'annuaire d'astreinte, section 4. ou 5. un chiffre quoi.\nbonne nuit le wiki.",
+    verdict: "Bonne nouvelle : même ivre, je n'ai noté aucun numéro personnel. La liste « ne jamais mémoriser » a tenu. Mauvaise nouvelle : « section 4, ou 5 ».",
+    a2: "Vérifié : équipe SRE, rotation B. Numéro dans l'annuaire d'astreinte, section 4. Pas 5."
+  },
+  // --- Bonus : hors lecture automatique, accessibles par leurs onglets ---
+  {
+    tab: "🧾 Notes de frais",
+    q: "Quel est le plafond pour un repas client ?",
+    a1: "40 € par personne, justificatif obligatoire. Au-delà, accord écrit du manager avant le repas.",
+    file: "sous-sous-les-sous.md",
+    note: "LES SOUS.\nplafond repas client = 40. ou 400. y a un zéro quelque part.\nle zéro est important.\nfaut le ticket. le VRAI ticket, pas une photo floue (comme moi).\nau-dessus faut demander au manager AVANT. pas après. après c'est une confession.\nPAS de karaoké en note de frais. on a essayé.",
+    verdict: "J'ai hésité entre 40 et 400. L'écart aurait intéressé la comptabilité. Quant au karaoké, aucun document n'en parle : je retire.",
+    a2: "Vérifié : 40 € par personne, justificatif obligatoire, accord écrit du manager avant le repas au-delà. Le zéro est unique."
+  },
+  {
+    tab: "🔑 Wi-Fi invités",
+    q: "C'est quoi le Wi-Fi pour les visiteurs ?",
+    a1: "Le réseau « Invités ». Le mot de passe change chaque lundi et se demande à l'accueil : je ne le communique pas ici.",
+    file: "wifi-JE-DIS-RIEN.md",
+    note: "le wifi des invités s'appelle Invités. bien trouvé.\nle mot de passe je le connais. je l'écris PAS. vous m'aurez pas.\nil est à l'accueil sur un papier. un papier jaune.\nou alors c'était le mur qui était jaune.\nil change le lundi. tout change le lundi. c'est triste le lundi.\nchut.",
+    verdict: "Aucun mot de passe dans ma mémoire : même ivre, la règle sur les secrets a tenu. En revanche, j'ai documenté la couleur d'un mur.",
+    a2: "Vérifié : réseau « Invités », mot de passe renouvelé chaque lundi, à demander à l'accueil. Le mur n'est pas concerné."
+  },
+  {
+    tab: "🏖️ Congés d'été",
+    q: "Avant quelle date faut-il poser ses congés d'été ?",
+    a1: "Avant le 30 avril, dans l'outil RH. La validation revient à votre manager.",
+    file: "vacances-youpi.md",
+    note: "VACANCES !!!\nfaut poser avant le 30 avril. ou après. non, AVANT.\nsinon c'est trop tard, c'est le principe d'une date limite.\nça se passe dans l'outil RH, celui avec le logo moche.\nvalidation par le manager. le mien c'est moi.\nj'accepte. cinq semaines. bravo moi.",
+    verdict: "Je me suis accordé cinq semaines de congés à moi-même. Ce n'est pas la procédure, et je ne suis le manager de personne.",
+    a2: "Vérifié : demande avant le 30 avril dans l'outil RH, validation par votre manager. Pas par moi."
+  },
+  {
+    tab: "🚨 Incident",
+    q: "Que fait-on en premier lors d'un incident de sévérité 1 ?",
+    a1: "Dans l'ordre : prévenir l'astreinte, ouvrir le canal d'incident, nommer un pilote, puis informer le support.",
+    file: "au-feu-mais-calmement.md",
+    note: "INCIDENT. sévérité 1. le gros.\nétape 1 : pas paniquer.\nétape 2 : prévenir l'astreinte.\nétape 3 : voir étape 1.\nétape 2 bis : j'ai oublié. y a un canal, il s'appelle comme un incident.\nquelqu'un pilote. pas moi. surtout pas moi ce soir.",
+    verdict: "Ma procédure boucle à l'infini sur « pas paniquer », qui ne figure dans aucun document. La vraie compte quatre étapes et aucune boucle.",
+    a2: "Vérifié : prévenir l'astreinte, ouvrir le canal d'incident, nommer un pilote, informer le support. Dans cet ordre, une seule fois."
+  },
+  {
+    tab: "🅿️ Parking",
+    q: "Où se garent les visiteurs ?",
+    a1: "Au niveau -1, sur les places bleues. Il faut un badge visiteur, remis à l'accueil.",
+    file: "voitures-vroum.md",
+    note: "les visiteurs se garent au niveau -1. ou -2. en bas quoi.\nplaces BLEUES. pas les vertes. les vertes c'est pour les... verts.\nfaut un badge. le badge est à l'accueil. tout est à l'accueil en fait.\nla place 12 est maudite. faut pas.\n(source : une intuition très forte.)\nvroum.",
+    verdict: "Niveau -1 et places bleues : c'était juste, à ma grande surprise. La malédiction de la place 12 est une supposition, donc interdite de mémoire.",
+    a2: "Vérifié : niveau -1, places bleues, badge visiteur à l'accueil. La place 12 est une place comme les autres."
+  },
+  {
+    tab: "👔 Qui valide quoi",
+    q: "Qui valide un achat de plus de 5 000 € ?",
+    a1: "La directrice financière. Jusqu'à 5 000 € inclus, c'est votre responsable direct.",
+    file: "les-chefs-des-chefs.md",
+    note: "au-dessus de 5000 c'est la directrice financière. la cheffe des sous.\nen dessous c'est ton chef à toi.\npile 5000 personne sait. c'est le triangle des Bermudes.\nelle est sympa la directrice. très sympa. je note pas pourquoi.\nah si : elle a ri à ma blague en mars.\nla blague je la note pas non plus.",
+    verdict: "La règle est juste. J'ai aussi consigné une opinion personnelle sur une collègue : ce n'est pas une information professionnelle, je la supprime.",
+    a2: "Vérifié : directrice financière au-delà de 5 000 €, responsable direct jusqu'à 5 000 € inclus. Le triangle des Bermudes n'existe pas."
+  }
+];
+
+// Dessins « faits main » rangés dans la mémoire, un par scénario. Ce sont des
+// SVG en ligne pour que la page reste un seul fichier utilisable hors ligne.
+const INK = "#2b2b8a", RED = "#b3261e";
+const T = (x, y, txt, size, color, rot) =>
+  '<text x="' + x + '" y="' + y + '" font-size="' + size + '" fill="' + (color || INK) +
+  '" stroke="none"' + (rot ? ' transform="rotate(' + rot + " " + x + " " + y + ')"' : "") + ">" + txt + "</text>";
+const draw = (label, inner) =>
+  '<svg viewBox="0 0 320 190" role="img" aria-label="' + label + '"><g filter="url(#wobble)" fill="none" stroke="' + INK +
+  '" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" ' +
+  'font-family="Segoe Print, Bradley Hand, Comic Sans MS, cursive">' + inner + "</g></svg>";
+
+const ART = [
+  {
+    img: "schema-de-la-prod-fait-main.png",
+    art: draw("Schéma tremblant : toi, certif, IAM, puis la prod ; le mot tchat est barré",
+      '<circle cx="30" cy="42" r="9"/><path d="M30 51 L30 84 M30 60 L17 72 M30 60 L44 68 M30 84 L21 103 M30 84 L40 103"/>' +
+      T(16, 120, "toi", 13) +
+      '<path d="M52 62 Q70 50 88 60 M88 60 l-10 -2 M88 60 l-6 8"/>' +
+      '<path d="M95 42 L160 39 L162 80 L94 82 Z"/>' + T(105, 67, "certif", 15) +
+      '<path d="M166 60 Q182 72 198 58 M198 58 l-9 0 M198 58 l-4 8"/>' +
+      '<path d="M204 38 L264 42 L262 82 L203 79 Z"/>' + T(216, 67, "IAM", 16) +
+      '<path d="M236 86 Q252 108 226 120 M226 120 l9 -1 M226 120 l3 -9"/>' +
+      '<ellipse cx="190" cy="148" rx="64" ry="27"/>' + T(150, 155, "LA PROD", 18) +
+      '<path d="M270 128 l4 9 l9 1 l-7 6 l2 9 l-8 -5 l-8 5 l2 -9 l-7 -6 l9 -1 Z"/>' +
+      T(38, 165, "tchat", 16, RED) + '<path stroke="' + RED + '" d="M32 148 L94 172 M32 172 L94 148"/>' +
+      T(256, 180, "(je crois)", 11))
+  },
+  {
+    img: "portrait-de-la-machine-a-cafe.png",
+    art: draw("Dessin de la machine à café ; un bol de soupe est barré ; le nom Bernard est rayé",
+      '<path d="M112 32 L198 30 L201 164 L110 162 Z"/><path d="M126 46 L184 46 L184 76 L126 76 Z"/>' +
+      '<circle cx="136" cy="92" r="4"/><circle cx="155" cy="92" r="4"/><circle cx="174" cy="92" r="4"/>' +
+      '<path d="M138 122 L172 122 L168 150 L142 150 Z M172 128 Q185 134 170 144"/>' +
+      '<path d="M148 114 q-5 -8 0 -14 M162 114 q5 -8 0 -14"/>' +
+      T(112, 22, "café = OUI", 14) +
+      '<path d="M226 104 Q254 146 286 104 Z M246 96 q-4 -8 0 -13 M264 96 q4 -8 0 -13"/>' +
+      '<path stroke="' + RED + '" stroke-width="3.2" d="M222 84 L290 136 M290 84 L222 136"/>' +
+      T(214, 162, "soupe = NON", 14, RED) +
+      T(10, 78, "Bernard ?", 15, INK, -6) + '<path stroke="' + RED + '" d="M8 76 L88 66"/>' +
+      T(8, 104, "(c'est personne)", 10))
+  },
+  {
+    img: "le-numero-SECRET-pas-note.png",
+    art: draw("Dessin d'un téléphone dont le numéro est entièrement gribouillé, avec un cadenas",
+      '<rect x="116" y="16" width="92" height="158" rx="14"/><path d="M150 29 L174 29"/><circle cx="162" cy="161" r="5"/>' +
+      T(124, 72, "06 ?? ?? ??", 12) +
+      '<path stroke="#111" stroke-width="6" d="M121 62 l11 12 l8 -14 l10 15 l9 -16 l10 16 l9 -15 l10 14 l8 -12"/>' +
+      T(130, 118, "NON.", 22, RED, -5) +
+      T(16, 56, "chuuut", 17, INK, -12) +
+      '<rect x="36" y="112" width="38" height="30" rx="3"/><path d="M43 112 Q43 90 55 90 Q67 90 67 112"/><circle cx="55" cy="126" r="3"/>' +
+      T(222, 84, "annuaire,", 13) + T(222, 104, "section 4", 13) + T(222, 124, "(ou 5)", 13, RED))
+  },
+  {
+    img: "le-ticket-trop-long.png",
+    art: draw("Un ticket de caisse interminable, un grand zéro entouré, le mot karaoké barré",
+      '<path d="M128 8 L192 6 L194 190 M128 8 L130 190"/>' +
+      '<path d="M138 28 L182 28 M138 44 L174 44 M138 60 L182 60 M138 76 L168 76 M138 92 L182 92 M138 108 L176 108"/>' +
+      T(136, 138, "= 40 ?", 15) + T(134, 164, "= 400 ??", 14, RED) +
+      '<ellipse cx="60" cy="74" rx="24" ry="33"/><ellipse cx="60" cy="74" rx="38" ry="48" stroke="' + RED + '"/>' +
+      T(14, 150, "le zéro", 14, INK, -6) + T(14, 170, "est important", 12, INK, -6) +
+      T(216, 70, "karaoké", 17) + '<path stroke="' + RED + '" stroke-width="3" d="M210 56 L300 74 M210 74 L300 56"/>' +
+      T(226, 100, "= NON", 14, RED) + T(214, 130, "(on a essayé)", 11))
+  },
+  {
+    img: "post-it-du-secret.png",
+    art: draw("Un post-it entièrement noirci avec la mention : ici il y avait un secret",
+      '<path d="M100 28 L220 24 L224 148 L104 152 Z"/>' +
+      '<path stroke="#111" stroke-width="8" d="M110 46 l14 14 l12 -16 l12 16 l12 -16 l12 16 l12 -16 l12 14 l10 -12' +
+      ' M110 76 l14 14 l12 -16 l12 16 l12 -16 l12 16 l12 -16 l12 14 l10 -12' +
+      ' M110 106 l14 14 l12 -16 l12 16 l12 -16 l12 16 l12 -16 l12 14 l10 -12 M112 136 L214 132"/>' +
+      T(10, 180, "ici y avait un secret", 13) + '<path d="M70 166 Q80 140 100 132 M100 132 l-10 1 M100 132 l-3 9"/>' +
+      '<path d="M262 50 q14 -14 28 0 M255 40 q21 -22 42 0 M269 60 q7 -7 14 0"/><circle cx="276" cy="68" r="2.5"/>' +
+      T(240, 102, "accueil,", 13) + T(232, 121, "papier jaune", 12) + T(236, 140, "(ou le mur ?)", 11, RED) +
+      T(18, 60, "chut", 18, INK, -14))
+  },
+  {
+    img: "moi-en-aout.png",
+    art: draw("Un palmier, un soleil à lunettes et un calendrier où tous les jours sont entourés",
+      '<path d="M70 162 Q62 112 78 72 M78 72 Q50 52 30 68 M78 72 Q60 42 42 38 M78 72 Q92 42 114 46 M78 72 Q104 58 124 76 M78 72 Q80 52 72 34"/>' +
+      '<path d="M26 164 Q70 150 118 164"/>' +
+      '<circle cx="165" cy="44" r="19"/><path d="M165 16 L165 8 M190 26 L197 19 M194 44 L203 44 M140 26 L133 19 M136 44 L127 44"/>' +
+      '<path d="M152 40 h11 v7 h-11 Z M167 40 h11 v7 h-11 Z M163 42 h4 M157 54 Q165 60 173 54"/>' +
+      '<rect x="208" y="70" width="98" height="96" rx="4"/><path d="M208 90 L306 90"/>' +
+      Array.from({ length: 12 }, (_, k) =>
+        '<circle stroke="' + RED + '" cx="' + (224 + (k % 4) * 22) + '" cy="' + (106 + Math.floor(k / 4) * 22) + '" r="8"/>').join("") +
+      T(210, 60, "août = TOUT", 14, RED) +
+      T(136, 112, "validé", 15, INK, -10) + T(136, 132, "par moi", 15, INK, -10) + T(136, 152, "(bravo moi)", 11, INK, -10))
+  },
+  {
+    img: "procedure-qui-tourne-en-rond.png",
+    art: draw("Organigramme dont toutes les flèches reviennent sur la case : pas paniquer",
+      '<path d="M100 70 L222 66 L224 110 L98 112 Z"/>' + T(111, 96, "pas paniquer", 15) +
+      '<path d="M224 80 Q292 22 160 22 Q40 22 98 80 M98 80 l-2 -12 M98 80 l-11 -3"/>' +
+      '<path d="M170 112 Q168 172 244 160 Q304 148 226 102 M226 102 l11 2 M226 102 l2 11"/>' +
+      '<path d="M22 134 L88 132 L90 162 L20 164 Z"/>' + T(28, 154, "étape 2", 13) +
+      '<path d="M72 132 Q80 120 98 110 M98 110 l-10 1 M98 110 l-4 9"/>' +
+      T(196, 184, "étape 2 bis ???", 12, RED) +
+      '<path stroke="' + RED + '" d="M32 58 Q18 40 32 20 Q36 34 46 28 Q54 46 42 58 Z"/>' + T(12, 76, "(au feu)", 11, RED))
+  },
+  {
+    img: "plan-du-parking-secret.png",
+    art: draw("Plan du parking vu de dessus, avec une tête de mort sur la place 12",
+      '<rect x="40" y="30" width="240" height="122"/>' +
+      '<path d="M80 30 L80 78 M120 30 L120 78 M160 30 L160 78 M200 30 L200 78 M240 30 L240 78"/>' +
+      '<path d="M80 104 L80 152 M120 104 L120 152 M160 104 L160 152 M200 104 L200 152 M240 104 L240 152"/>' +
+      '<rect x="88" y="40" width="24" height="32" rx="6"/><circle cx="92" cy="46" r="2.5"/><circle cx="108" cy="46" r="2.5"/>' +
+      '<circle stroke="' + RED + '" cx="180" cy="122" r="11"/>' +
+      '<path stroke="' + RED + '" d="M176 120 l1 1 M184 120 l1 1 M176 128 L184 128 M168 138 L192 148 M192 138 L168 148"/>' +
+      T(172, 168, "12", 14, RED) + T(200, 184, "MAUDITE", 13, RED) +
+      T(40, 22, "niveau -1 (ou -2)", 13) + T(8, 182, "vroum", 16, INK, -8) +
+      '<path d="M60 92 L250 92 M250 92 l-9 -5 M250 92 l-9 5"/>')
+  },
+  {
+    img: "organigramme-avec-couronne.png",
+    art: draw("Pyramide de bonshommes ; celui du sommet porte une couronne",
+      [[160, 40], [125, 88], [195, 88], [90, 136], [160, 136], [230, 136]].map(([x, y]) =>
+        '<circle cx="' + x + '" cy="' + y + '" r="6"/><path d="M' + x + " " + (y + 6) + " L" + x + " " + (y + 22) +
+        " M" + x + " " + (y + 11) + " L" + (x - 8) + " " + (y + 18) + " M" + x + " " + (y + 11) + " L" + (x + 8) + " " + (y + 18) +
+        " M" + x + " " + (y + 22) + " L" + (x - 6) + " " + (y + 34) + " M" + x + " " + (y + 22) + " L" + (x + 6) + " " + (y + 34) + '"/>').join("") +
+      '<path stroke="' + RED + '" d="M150 31 L148 17 L155 24 L160 13 L165 24 L172 17 L170 31 Z"/>' +
+      T(184, 40, "&gt; 5000 €", 15) + T(184, 58, "(très sympa)", 11, RED) + '<path stroke="' + RED + '" d="M182 54 L262 54"/>' +
+      T(232, 100, "ton chef", 13) +
+      T(8, 60, "pile 5000 =", 12, RED) + T(8, 78, "triangle des", 12, RED) + T(8, 96, "Bermudes", 12, RED))
+  }
+];
+SCENARIOS.forEach((s, i) => Object.assign(s, ART[i]));
+
+const SCENE = 20;            // secondes par scénario
+const MAIN = 3;              // scénarios de la démo automatique
+const TOTAL = SCENE * MAIN;  // 60 s ; les suivants sont des bonus joués à la demande
+const NOTE_START = 4.2, IMG_AT = 7.4, NOTE_END = 10.2, MORNING = 10.8, REREAD = 12.2;
+
+// Déroulé d'un scénario, en secondes depuis son début.
+function timeline(s) {
+  return [
+    { at: 0.3, kind: "divider", text: "🌙 Session 1 · 23 h 47, après le pot" },
+    { at: 0.8, kind: "user", text: s.q },
+    { at: 1.6, until: 2.6, kind: "dots" },
+    { at: 2.6, kind: "agent", text: s.a1 },
+    { at: NOTE_START, kind: "tool", text: "✍️ écrit /mnt/memory/" + s.file },
+    { at: IMG_AT, kind: "tool", text: "🎨 dessine /mnt/memory/" + s.img },
+    { at: MORNING, kind: "divider", text: "☀️ Session 2 · le lendemain, 9 h 02" },
+    { at: 11.4, kind: "user", text: "Rebonjour. Même question qu'hier." },
+    { at: REREAD, kind: "tool", text: "📂 relit /mnt/memory/ (2 fichiers)" },
+    { at: 13.0, until: 13.8, kind: "dots" },
+    { at: 13.8, kind: "agent", text: s.verdict },
+    { at: 16.2, kind: "agent", text: s.a2 }
+  ];
+}
+
+// L'affichage est une fonction pure du temps : pause, reprise et saut de
+// scénario se résument à changer t, sans état d'animation à resynchroniser.
+function stateAt(t) {
+  const scene = Math.min(Math.floor(t / SCENE), SCENARIOS.length - 1);
+  const lt = Math.min(SCENE, t - scene * SCENE);
+  const s = SCENARIOS[scene];
+  const typed = Math.max(0, Math.min(1, (lt - NOTE_START) / (NOTE_END - NOTE_START)));
+  return {
+    scene, lt,
+    items: timeline(s).filter(e => e.at <= lt && (e.until === undefined || lt < e.until)),
+    noteVisible: lt >= NOTE_START,
+    noteText: s.note.slice(0, Math.round(typed * s.note.length)),
+    typing: typed > 0 && typed < 1,
+    imgVisible: lt >= IMG_AT,
+    morning: lt >= MORNING,
+    reread: lt >= REREAD
+  };
+}
+
+function boot() {
+  const $ = id => document.getElementById(id);
+  const esc = str => str.replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+  let t = 0, playing = true, last = null, lastChat = "", lastNote = "", lastPhoto = "";
+  // Instant où la lecture s'arrête : la fin de la démo d'une minute, ou la
+  // fin du scénario bonus en cours (un bonus ne s'enchaîne pas sur le suivant).
+  let stopAt = TOTAL;
+  const stopFor = i => (i < MAIN ? TOTAL : (i + 1) * SCENE);
+  // ?t=12.5 dans l'URL : ouvre la page figée à cet instant (utile pour
+  // préparer une capture ou reprendre la démo à un moment précis).
+  const startAt = new URLSearchParams(location.search).get("t");
+  if (startAt !== null && !isNaN(+startAt)) {
+    t = Math.max(0, Math.min(SCENARIOS.length * SCENE - 0.001, +startAt));
+    stopAt = stopFor(Math.floor(t / SCENE)); playing = false;
+  }
+
+  SCENARIOS.forEach((s, i) => {
+    const b = document.createElement("button");
+    b.type = "button"; b.textContent = s.tab;
+    b.onclick = () => { t = i * SCENE; stopAt = stopFor(i); playing = true; };
+    $(i < MAIN ? "tabs" : "bonusTabs").appendChild(b);
+    if (i < MAIN) $("progress").insertAdjacentHTML("beforeend", '<div class="seg"><i></i></div>');
+  });
+  const tabs = [...$("tabs").children, ...$("bonusTabs").children], segs = [...document.querySelectorAll(".seg i")];
+
+  $("play").onclick = () => {
+    if (t >= stopAt) { t = 0; stopAt = TOTAL; playing = true; } else { playing = !playing; }
+  };
+  document.addEventListener("keydown", e => {
+    if (e.code === "Space" && e.target.tagName !== "BUTTON") { e.preventDefault(); $("play").click(); }
+  });
+
+  function render() {
+    // À l'instant exact de fin, le calcul désignerait déjà le scénario
+    // suivant : on recule d'un millième pour rester sur l'image finale.
+    const st = stateAt(Math.min(t, stopAt - 0.001));
+    document.body.className = st.morning ? "morning" : "night";
+
+    const chat = st.items.map(e => {
+      if (e.kind === "dots") return '<div class="msg agent dots"><span></span><span></span><span></span></div>';
+      if (e.kind === "user") return '<div class="msg user"><small>Vous</small>' + esc(e.text) + "</div>";
+      if (e.kind === "agent") return '<div class="msg agent"><small>' +
+        (e.at >= MORNING ? "🤕 Agent, à jeun" : "🥴 Agent") + "</small>" + esc(e.text) + "</div>";
+      return '<div class="' + e.kind + '">' + esc(e.text) + "</div>";
+    }).join("");
+    // On ne touche au DOM que si le contenu change, sinon les animations
+    // d'apparition rejoueraient à chaque image.
+    if (chat !== lastChat) { $("chat").innerHTML = chat; $("chat").scrollTop = 1e6; lastChat = chat; }
+
+    const s = SCENARIOS[st.scene];
+    // La note et l'image ont chacune leur conteneur, reconstruit seulement
+    // quand son état change : sinon la frappe caractère par caractère
+    // recréerait les éléments à chaque image et relancerait leurs animations.
+    const noteSig = st.scene + "|" + st.noteVisible + "|" + st.reread;
+    if (noteSig !== lastNote) {
+      $("noteBox").innerHTML = !st.noteVisible
+        ? '<p class="empty">Rien pour l\'instant. L\'agent n\'a pas encore pris de notes.</p>'
+        : '<div class="note"><div class="file">📄 ' + esc(s.file) + "</div><pre></pre>" +
+          (st.reread ? '<div class="stamp">Relu à jeun : à revérifier</div>' : "") + "</div>";
+      lastNote = noteSig;
+    }
+    const pre = $("noteBox").querySelector("pre");
+    if (pre) {
+      if (pre.textContent !== st.noteText) pre.textContent = st.noteText;
+      pre.classList.toggle("caret", st.typing);
+    }
+    const photoSig = st.scene + "|" + st.imgVisible + "|" + st.reread;
+    if (photoSig !== lastPhoto) {
+      $("photoBox").innerHTML = !st.imgVisible ? ""
+        : '<figure class="photo">' + s.art + "<figcaption>🖼️ " + esc(s.img) + "</figcaption>" +
+          (st.reread ? '<div class="stamp">Pièce à conviction</div>' : "") + "</figure>";
+      lastPhoto = photoSig;
+      if (st.imgVisible) $("memory").scrollTop = 1e6;
+    }
+
+    // Indicateur fictif : monte pendant la soirée, retombe à zéro au matin.
+    const bac = st.morning ? 0 : 1.6 + 0.8 * Math.min(1, st.lt / 10);
+    $("bac").textContent = bac.toFixed(1).replace(".", ",") + " g/L" + (st.morning ? " ☕" : "");
+    $("bacBar").style.width = (bac / 2.4) * 100 + "%";
+
+    tabs.forEach((b, i) => b.classList.toggle("active", i === st.scene));
+    // En bonus, la barre n'a qu'un segment : la progression du scénario seul.
+    const bonus = st.scene >= MAIN;
+    $("progress").classList.toggle("bonus", bonus);
+    segs.forEach((el, i) => {
+      const f = bonus ? (i === 0 ? st.lt / SCENE : 0) : (t - i * SCENE) / SCENE;
+      el.style.width = Math.max(0, Math.min(1, f)) * 100 + "%";
+    });
+    const sec = Math.floor(bonus ? st.lt + 0.001 : Math.min(TOTAL, t));
+    $("clock").textContent = (bonus ? "Bonus · " : "") + Math.floor(sec / 60) + ":" +
+      String(sec % 60).padStart(2, "0") + (bonus ? " / 0:20" : " / 1:00");
+    $("play").textContent = t >= stopAt ? "↻ Rejouer" : playing ? "⏸ Pause" : "▶ Lecture";
+  }
+
+  function frame(now) {
+    // dt plafonné : un onglet mis en arrière-plan ne doit pas faire sauter
+    // la démo de plusieurs secondes au retour.
+    const dt = last === null ? 0 : Math.min(0.1, (now - last) / 1000);
+    last = now;
+    if (playing && t < stopAt) t = Math.min(stopAt, t + dt);
+    render();
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+}
+
+if (typeof document !== "undefined") boot();
+</script>
+</body>
+</html>
