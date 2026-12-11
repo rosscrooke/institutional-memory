@@ -13,27 +13,27 @@ You'll build an agent that runs two sessions on the same domain. Between the two
 
 That's the demo: same question, two sessions, visibly sharper answer.
 
-## Plus belle la prod : Gérard, 25 ans de maison
+## Plus belle la prod: Gérard, 25 years at the company
 
-Notre variante du track. Le fond ne change pas (l'agent repère une contradiction, met sa mémoire à jour, répond mieux) ; la forme, si.
+Our take on the track. The substance stays the same (the agent spots a contradiction, updates its memory, answers better); the delivery changes.
 
-- **Gérard** ([`create_agent.py`](./create_agent.py)) : il tutoie, cite les collègues par leur prénom, râle face à une réorg (« Encore une réorg… »), puis s'incline et donne la nouvelle règle avec sa date. Il ne présente jamais l'ancien process comme valable.
-- **« Précédemment dans… »** ([`previously_on.py`](./previously_on.py), stretch goal S8) : une photo de la mémoire est prise à la fin de chaque session, le script calcule le diff (ajouts, modifications, suppressions, renommages) et Claude le raconte en voix off de feuilleton, affichée en grand dans le terminal.
+- **Gérard** ([`create_agent.py`](./create_agent.py)): on first-name terms with everyone, names colleagues by first name, grumbles about a re-org ("Another re-org..."), then gives in and states the new rule with its effective date. He never presents the old process as still valid.
+- **"Previously on..."** ([`previously_on.py`](./previously_on.py), stretch goal S8): a snapshot of the memory store is taken at the end of each session, the script computes the diff (added, modified, removed, renamed) and Claude narrates it as a soap-opera voice-over, shown large in the terminal.
 
-**Point de conception (stretch goal S1).** La personnalité vit dans les réponses, jamais dans la mémoire. Les fichiers de `/mnt/memory/` restent factuels, datés et neutres (`Source :`, `En vigueur depuis :`, `Remplace :`). Si Gérard y écrivait ses rancœurs, il polluerait la mémoire de tous les épisodes suivants. Preuve en direct : `python inspect_memory.py --full`.
+**Design point (stretch goal S1).** The personality lives in the answers, never in the memory. Files under `/mnt/memory/` stay factual, dated and neutral (`Source:`, `Effective since:`, `Supersedes:`). If Gérard wrote his grudges there, he would pollute the memory of every following episode. Live proof: `python inspect_memory.py --full`.
 
-### Déroulé de la démo
+### Demo run
 
 ```bash
-python create_agent.py       # nouvel agent + memory store vide (supprimer outputs/memory_snapshots/ si besoin)
-python run_session_1.py      # Gérard découvre le binôme SRE ; photo mémoire "s1"
-python run_session_2.py      # la politique du 2026-05-15 et la réorg ; photo mémoire "s2"
-python previously_on.py      # lance le générique à la main, puis [Entrée]
+python create_agent.py       # new agent + empty memory store (delete outputs/memory_snapshots/ if needed)
+python run_session_1.py      # Gérard learns about the SRE buddy system; memory snapshot "s1"
+python run_session_2.py      # the 2026-05-15 policy and the re-org; memory snapshot "s2"
+python previously_on.py      # start the theme tune by hand, then [Enter]
 ```
 
-Filets de sécurité : `python previously_on.py --dry-run` affiche le diff sans appel API, `--replay` réaffiche le dernier résumé enregistré.
+Safety nets: `python previously_on.py --dry-run` prints the diff without any API call, `--replay` shows the last saved recap again.
 
-Plan détaillé : [`docs/plan-plus-belle-la-prod.md`](./docs/plan-plus-belle-la-prod.md).
+Detailed plan: [`docs/plan-plus-belle-la-prod.md`](./docs/plan-plus-belle-la-prod.md).
 
 ## Setup (5 min)
 
