@@ -6,7 +6,7 @@ The repo is the hackathon's "Institutional Memory Agent" starter: a Managed Agen
 
 Goal: keep the substance (contradiction spotted, memory updated, better answer) and give it a memorable form:
 1. **Gérard**, a character who grumbles then gives in, but only in his answers. His memory stays factual, dated and neutral (stretch goal S1: choose what gets remembered).
-2. **`previously_on.py`** (stretch goal S8): memory snapshot after each session, diff, then a soap-opera voice-over narration shown large in the terminal.
+2. **`previously_on.py`** (stretch goal S8): memory snapshot after each session, diff, then a soap-opera voice-over narration, played on a film-set web page (narrator mascot, voice, subtitles).
 
 Assumptions (to correct if needed):
 - Gérard answers **in English**; the test question is in English in both sessions.

@@ -18,7 +18,7 @@ That's the demo: same question, two sessions, visibly sharper answer.
 Our take on the track. The substance stays the same (the agent spots a contradiction, updates its memory, answers better); the delivery changes.
 
 - **Gérard** ([`create_agent.py`](./create_agent.py)): on first-name terms with everyone, names colleagues by first name, grumbles about a re-org ("Another re-org..."), then gives in and states the new rule with its effective date. He never presents the old process as still valid.
-- **"Previously on..."** ([`previously_on.py`](./previously_on.py), stretch goal S8): a snapshot of the memory store is taken at the end of each session, the script computes the diff (added, modified, removed, renamed) and Claude narrates it as a soap-opera voice-over, shown large in the terminal.
+- **"Previously on..."** ([`previously_on.py`](./previously_on.py), stretch goal S8): a snapshot of the memory store is taken at the end of each session, the script computes the diff (added, modified, removed, renamed) and Claude narrates it as a soap-opera voice-over. The recap then opens in the browser ([`web/previously_on.html`](./web/previously_on.html)): Claude's mascot, dressed as an old gentleman, tells it on a film set, with a synthesized voice and subtitles.
 
 **Design point (stretch goal S1).** The personality lives in the answers, never in the memory. Files under `/mnt/memory/` stay factual, dated and neutral (`Source:`, `Effective since:`, `Supersedes:`). If Gérard wrote his grudges there, he would pollute the memory of every following episode. Live proof: `python inspect_memory.py --full`.
 
@@ -28,10 +28,10 @@ Our take on the track. The substance stays the same (the agent spots a contradic
 python create_agent.py       # new agent + empty memory store (delete outputs/memory_snapshots/ if needed)
 python run_session_1.py      # Gérard learns about the SRE buddy system; memory snapshot "s1"
 python run_session_2.py      # the 2026-05-15 policy and the re-org; memory snapshot "s2"
-python previously_on.py      # start the theme tune by hand, then [Enter]
+python previously_on.py      # opens the film set: start the theme tune, then click ACTION
 ```
 
-Safety nets: `python previously_on.py --dry-run` prints the diff without any API call, `--replay` shows the last saved recap again.
+Safety nets: `python previously_on.py --dry-run` prints the diff without any API call, `--replay` opens the last saved recap again, `--no-browser` only writes `outputs/previously_on.html`. On the page: `R` replays, `M` mutes the voice, `?voice=Daniel` picks a voice.
 
 Detailed plan: [`docs/plan-plus-belle-la-prod.md`](./docs/plan-plus-belle-la-prod.md).
 

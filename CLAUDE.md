@@ -15,7 +15,7 @@ python previously_on.py         # s1 -> s2 diff narrated as a soap-opera voice-o
 python inspect_memory.py --full # raw memory content
 ```
 
-`previously_on.py` options: `--before s1 --after s2`, `--dry-run` (diff without API call), `--replay` (shows `outputs/previously_on.txt` again), `--no-pause` (no wait before starting the theme tune).
+`previously_on.py` options: `--before s1 --after s2`, `--dry-run` (diff without API call), `--replay` (shows `outputs/previously_on.txt` again), `--no-pause` (the page starts without the clapperboard), `--no-browser` (writes the page without opening it).
 
 Offline check: `python -m py_compile *.py`, then `python previously_on.py --dry-run` on hand-written snapshots in `outputs/memory_snapshots/`.
 
@@ -24,7 +24,8 @@ Offline check: `python -m py_compile *.py`, then `python previously_on.py --dry-
 - `create_agent.py`: Gérard's system prompt (`SYSTEM_PROMPT`) and provisioning. **Every run creates a new agent and an empty memory store** and overwrites the ID files: delete `outputs/memory_snapshots/` afterwards.
 - `run_session_1.py` / `run_session_2.py`: same `TEST_QUESTION` in both files (keep them identical), documents inlined in the message, event streaming, memory snapshot at the end of the session.
 - `inspect_memory.py`: inspection CLI and reusable functions `fetch_memories(client, store_id)` and `save_snapshot(label)`.
-- `previously_on.py`: `diff_snapshots()` (added, removed, modified, renamed), `narrate()` (Messages API), `rich` display.
+- `previously_on.py`: `diff_snapshots()` (added, removed, modified, renamed), `narrate()` (Messages API), `render_page()` copies `web/previously_on.html` to `outputs/previously_on.html` with the recap injected between the `/*RECAP*/ ... /*END_RECAP*/` markers, then opens it in the browser.
+- `web/previously_on.html`: self-contained film-set page (no network): Claude's pixel mascot as an old gentleman, Web Speech voice with subtitles, clapperboard before the start.
 - `stretch_memory_curator.py`: stretch goal S2, unmodified. `memory_backend.py`: deprecated, do not use.
 - `synthetic-data/round1` then `round2`: round2 replaces the SRE buddy system with certification + JIT access (effective 2026-05-15) and describes the May 2026 re-org.
 

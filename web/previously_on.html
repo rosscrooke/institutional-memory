@@ -1,0 +1,725 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Previously on Plus belle la prod...</title>
+<!--
+  "Previously on Plus belle la prod..." — the film-set page.
+
+  previously_on.py copies this file to outputs/previously_on.html and replaces
+  the JSON between the RECAP markers below with the narrated recap. Opened as
+  is, the page plays a demo recap.
+
+  URL options: ?mute (no voice, subtitles only), ?voice=Daniel (pick a
+  speech-synthesis voice by name).
+-->
+<style>
+:root {
+  --claude: #D97757;
+  --ink: #1F1E1D;
+  --gold: #e8c46a;
+  --gold-deep: #a8802f;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; background: #000; overflow: hidden; }
+body { display: grid; place-items: center; font-family: Georgia, "Times New Roman", serif; color: #f6ecd6; }
+button { font: inherit; cursor: pointer; }
+
+.screen {
+  position: relative;
+  width: min(100vw, 177.78vh);
+  height: min(56.25vw, 100vh);
+  overflow: hidden;
+  container-type: size;
+  background: #0a0505;
+}
+.zoom { position: absolute; inset: 0; transform-origin: 50% 60%; transition: transform 3.5s cubic-bezier(.4, 0, .2, 1); }
+.screen.dramatic .zoom { transform: scale(1.3); }
+
+/* ---------------- Set ---------------- */
+.wall {
+  position: absolute; inset: 0; z-index: 0;
+  background:
+    radial-gradient(ellipse 50% 55% at 50% 48%, rgba(255, 190, 120, .13), transparent 70%),
+    repeating-linear-gradient(90deg, rgba(255, 255, 255, .03) 0 .35cqw, transparent .35cqw 9cqw),
+    linear-gradient(#2c1513, #170a09 70%, #0b0505);
+}
+.floor-wrap { position: absolute; left: -30%; right: -30%; bottom: 0; height: 30cqh; z-index: 1; perspective: 30cqh; perspective-origin: 50% 0; }
+.floor {
+  position: absolute; inset: 0 0 -60% 0;
+  transform: rotateX(62deg); transform-origin: 50% 0;
+  background:
+    repeating-linear-gradient(90deg, #5c3b22 0 2.6cqw, #2a190d 2.6cqw 2.75cqw, #4e321c 2.75cqw 5.4cqw, #24150a 5.4cqw 5.55cqw);
+}
+.floor-wrap::after { content: ""; position: absolute; inset: 0; background: linear-gradient(rgba(0, 0, 0, .75), rgba(0, 0, 0, .15) 45%, rgba(0, 0, 0, .55)); }
+.pool {
+  position: absolute; left: 50%; bottom: 5cqh; width: 46cqw; height: 13cqh; transform: translateX(-50%); z-index: 2;
+  background: radial-gradient(closest-side, rgba(255, 226, 170, .38), rgba(255, 210, 150, .12) 60%, transparent);
+}
+.set { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.set.back { z-index: 3; }
+.set.front { z-index: 8; }
+
+.marquee {
+  position: absolute; left: 50%; top: 17cqh; transform: translateX(-50%); z-index: 1;
+  padding: 2cqh 4.2cqw 2.2cqh; text-align: center; white-space: nowrap;
+  background: linear-gradient(#2e1c10, #130a05);
+  border: .5cqh solid var(--gold-deep); border-radius: 1.2cqh;
+  box-shadow: 0 0 5cqh rgba(255, 200, 110, .2), inset 0 0 3cqh rgba(0, 0, 0, .8);
+}
+.marquee::before, .marquee::after { content: ""; position: absolute; bottom: 100%; width: .25cqh; height: 20cqh; background: #3b3b3b; }
+.marquee::before { left: 12%; }
+.marquee::after { right: 12%; }
+.marquee small { display: block; font-style: italic; font-size: 2.1cqh; color: #d9b77a; letter-spacing: .3cqw; margin-bottom: .5cqh; }
+.marquee h1 {
+  font-family: Didot, "Bodoni 72", "Bodoni MT", "Playfair Display", Georgia, serif;
+  font-size: 5.6cqh; font-weight: 700; letter-spacing: .55cqw; color: #ffe8ad;
+  text-shadow: 0 0 .8cqh #ffb347, 0 0 3cqh rgba(255, 150, 40, .6);
+}
+.bulb {
+  position: absolute; width: 1.1cqh; height: 1.1cqh; border-radius: 50%; transform: translate(-50%, -50%);
+  background: #fff0bf; box-shadow: 0 0 .7cqh #ffcc66, 0 0 2cqh rgba(255, 190, 80, .7);
+  animation: chase 1.1s steps(1) infinite;
+}
+.bulb.odd { animation-delay: -.55s; }
+@keyframes chase { 0% { opacity: 1; } 50% { opacity: .25; } }
+
+.applebox {
+  position: absolute; left: 50%; bottom: 10cqh; width: 19cqw; height: 8cqh; transform: translateX(-50%); z-index: 5;
+  display: grid; place-items: center;
+  background: linear-gradient(#c29360, #8a6238);
+  border: .35cqh solid #5b3d20; border-radius: .4cqh;
+  box-shadow: 0 2cqh 3cqh rgba(0, 0, 0, .7), inset 0 .6cqh 0 rgba(255, 230, 190, .25);
+  font: 700 2.3cqh/1 "Courier New", monospace; letter-spacing: .7cqw; color: rgba(45, 24, 8, .7);
+}
+
+/* ---------------- Narrator ---------------- */
+.narrator { position: absolute; left: 50%; bottom: 17.4cqh; width: 30cqw; transform: translateX(-46.7%); z-index: 6; }
+.narrator .lean { transform-origin: 50% 100%; transition: transform .9s cubic-bezier(.3, 1.3, .5, 1); }
+.narrator.g-lean .lean { transform: scale(1.07) rotate(-2deg); }
+.narrator svg { display: block; width: 100%; overflow: visible; animation: bob 2.8s ease-in-out infinite; transform-origin: 50% 100%; }
+@keyframes bob { 50% { transform: translateY(-1.2%) scaleY(1.012); } }
+.narrator .px { shape-rendering: crispEdges; }
+.narrator g, .narrator rect { transform-box: fill-box; }
+
+#armL { transform-origin: 100% 50%; transition: transform .35s cubic-bezier(.3, 1.6, .5, 1); }
+.g-raise #armL { transform: rotate(40deg); }
+.g-wave #armL { animation: wave .7s ease-in-out 2; }
+@keyframes wave { 0%, 100% { transform: rotate(0); } 35% { transform: rotate(58deg); } 70% { transform: rotate(25deg); } }
+#armR { transform-origin: 0% 25%; }
+.g-cane #armR { animation: tap .45s ease-in-out 3; }
+@keyframes tap { 50% { transform: translateY(-6%); } }
+#cap { transform-origin: 50% 100%; transition: transform .45s cubic-bezier(.3, 1.6, .5, 1); }
+.g-cap #cap { transform: translate(-4px, -11px) rotate(-12deg); }
+#brows { transition: transform .3s; }
+.g-brows #brows, .g-cap #brows { transform: translateY(-3px); }
+.eye { transform-origin: 50% 50%; transition: transform .06s; }
+.blink .eye { transform: scaleY(.12); }
+#mouth { opacity: 0; }
+.mouth-open #mouth { opacity: 1; }
+#stache { transition: transform .06s; }
+.mouth-open #stache { transform: translateY(-2px); }
+
+.cone {
+  position: absolute; left: 50%; top: 0; width: 36cqw; height: 92cqh; transform: translateX(-50%); z-index: 7; pointer-events: none;
+  background: linear-gradient(rgba(255, 238, 195, .3), rgba(255, 226, 170, .07) 85%, transparent);
+  clip-path: polygon(43% 0, 57% 0, 100% 100%, 0 100%);
+  filter: blur(.6cqh); mix-blend-mode: screen;
+  animation: flicker 5s infinite;
+}
+@keyframes flicker { 0%, 100% { opacity: 1; } 47% { opacity: .92; } 48% { opacity: .75; } 49% { opacity: .95; } }
+.dust { position: absolute; inset: 0; z-index: 7; pointer-events: none; }
+.mote { position: absolute; width: .35cqh; height: .35cqh; border-radius: 50%; background: rgba(255, 240, 210, .7); animation: drift linear infinite; }
+@keyframes drift { from { transform: translate(0, 0); opacity: 0; } 15% { opacity: .9; } 85% { opacity: .9; } to { transform: translate(3cqw, -22cqh); opacity: 0; } }
+
+#reels > g { transform-box: fill-box; transform-origin: 50% 50%; animation: spin 2.4s linear infinite; animation-play-state: paused; }
+.screen.rolling #reels > g { animation-play-state: running; }
+@keyframes spin { to { transform: rotate(360deg); } }
+#rec { opacity: 0; }
+.screen.rolling #rec { animation: rec 1.2s steps(1) infinite; }
+@keyframes rec { 0% { opacity: 1; } 50% { opacity: .15; } }
+
+/* ---------------- Curtains ---------------- */
+.curtain {
+  position: absolute; top: 0; bottom: 0; width: 51%; z-index: 9;
+  background:
+    linear-gradient(rgba(0, 0, 0, .25), transparent 25%, transparent 75%, rgba(0, 0, 0, .55)),
+    repeating-linear-gradient(90deg, #3d050c 0, #7d111c 1.5cqw, #bd2533 2.5cqw, #8a1420 3.5cqw, #3d050c 4.8cqw);
+  transition: transform 1.9s cubic-bezier(.65, 0, .25, 1);
+  box-shadow: 0 0 4cqh rgba(0, 0, 0, .8);
+}
+.curtain.left { left: 0; }
+.curtain.right { right: 0; }
+.screen.open .curtain.left { transform: translateX(-80%); }
+.screen.open .curtain.right { transform: translateX(80%); }
+.valance {
+  position: absolute; left: 0; right: 0; top: 0; height: 13cqh; z-index: 10;
+  background:
+    linear-gradient(rgba(0, 0, 0, .1), rgba(0, 0, 0, .45)),
+    repeating-linear-gradient(90deg, #5a0911 0, #a51c2a 2cqw, #6d0d17 4cqw);
+  box-shadow: 0 1.5cqh 3cqh rgba(0, 0, 0, .7);
+}
+.valance::before {
+  content: ""; position: absolute; left: 0; right: 0; top: 100%; height: 4.5cqh;
+  background: radial-gradient(ellipse 50% 100% at 50% 0, #8f1723 0 92%, transparent 95%) 0 0 / 10cqw 100% repeat-x;
+  filter: drop-shadow(0 .8cqh .8cqh rgba(0, 0, 0, .6));
+}
+.valance::after {
+  content: ""; position: absolute; left: 0; right: 0; top: calc(100% - .2cqh); height: 1.6cqh;
+  background: repeating-linear-gradient(90deg, var(--gold) 0 .25cqw, transparent .25cqw .55cqw);
+  opacity: .85;
+}
+
+/* ---------------- Film look ---------------- */
+.vignette { position: absolute; inset: 0; z-index: 11; pointer-events: none; background: radial-gradient(ellipse at 50% 50%, transparent 52%, rgba(0, 0, 0, .78)); }
+.grain {
+  position: absolute; inset: -50%; z-index: 12; pointer-events: none; opacity: .13; mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='220' height='220'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+  animation: grain .5s steps(4) infinite;
+}
+@keyframes grain { 0% { transform: translate(0, 0); } 25% { transform: translate(-3%, 2%); } 50% { transform: translate(2%, -3%); } 75% { transform: translate(-1%, 3%); } }
+.bar { position: absolute; left: 0; right: 0; height: 6.5cqh; background: #000; z-index: 14; }
+.bar.top { top: 0; }
+.bar.bottom { bottom: 0; }
+
+.subs {
+  position: absolute; left: 10cqw; right: 10cqw; bottom: 9cqh; z-index: 13; text-align: center;
+  font: 600 3.4cqh/1.35 "Helvetica Neue", Arial, sans-serif; color: #fff4c9;
+  text-shadow: 0 0 .3cqh #000, 0 0 .3cqh #000, 0 .3cqh .8cqh #000, 0 0 2cqh rgba(0, 0, 0, .9);
+  transition: opacity .6s;
+}
+.subs .ghost { visibility: hidden; }
+.screen.ended .subs { opacity: 0; }
+
+.controls {
+  position: absolute; top: 1.3cqh; right: 2cqw; z-index: 15; display: flex; gap: 1cqw; align-items: center;
+  font: 1.7cqh/1 "Helvetica Neue", Arial, sans-serif; color: #8d8577;
+}
+.controls button { background: none; border: 1px solid #3c3833; border-radius: .6cqh; color: #b9b0a0; padding: .7cqh 1cqw; }
+.controls button:hover { color: #fff; border-color: #777; }
+
+.card {
+  position: absolute; inset: 0; z-index: 16; display: grid; place-content: center; gap: 2.5cqh; text-align: center;
+  pointer-events: none; opacity: 0; transition: opacity .9s;
+}
+.intro-card p { font-style: italic; font-size: 8cqh; color: #ffe8ad; text-shadow: 0 0 3cqh rgba(0, 0, 0, .9), 0 0 6cqh rgba(255, 170, 60, .45); }
+.screen.intro .intro-card { opacity: 1; }
+.tbc .title { font-style: italic; font-size: 8.5cqh; color: #ffe8ad; text-shadow: 0 0 3cqh rgba(0, 0, 0, .9), 0 0 6cqh rgba(255, 170, 60, .5); }
+.tbc .show { font-family: Didot, "Bodoni 72", Georgia, serif; letter-spacing: .6cqw; font-size: 2.6cqh; color: #d9b77a; text-transform: uppercase; }
+.tbc button { justify-self: center; margin-top: 1cqh; padding: 1.2cqh 2.4cqw; font-size: 2.2cqh; color: #ffe8ad; background: rgba(0, 0, 0, .45); border: .25cqh solid var(--gold-deep); border-radius: 1cqh; }
+.tbc button:hover { background: rgba(60, 30, 0, .6); }
+.screen.ended .tbc { opacity: 1; pointer-events: auto; }
+
+/* ---------------- Start overlay ---------------- */
+.overlay {
+  position: absolute; inset: 0; z-index: 20; display: grid; place-content: center; justify-items: center; gap: 2.4cqh;
+  background: radial-gradient(ellipse at 50% 45%, #1d1410, #000 70%);
+  transition: opacity .7s;
+}
+.overlay.gone { opacity: 0; pointer-events: none; }
+.overlay svg { width: 32cqw; overflow: visible; }
+#clapStick { transform-box: fill-box; transform-origin: 1% 95%; transform: rotate(-20deg); transition: transform .12s ease-in; }
+.overlay.clap #clapStick { transform: rotate(0); }
+.overlay .hint { font-style: italic; font-size: 3.2cqh; color: #d9c9a6; }
+.overlay button {
+  padding: 1.5cqh 4cqw; font: 700 3.4cqh/1 "Helvetica Neue", Arial, sans-serif; letter-spacing: .5cqw;
+  color: #1b0f05; background: linear-gradient(#ffe08a, #d9a640); border: none; border-radius: 1cqh;
+  box-shadow: 0 0 3cqh rgba(255, 190, 80, .45);
+}
+.overlay button:hover { filter: brightness(1.08); }
+.overlay .small { font: 1.8cqh/1 "Helvetica Neue", Arial, sans-serif; color: #7c7466; }
+</style>
+</head>
+<body>
+<div class="screen" id="screen">
+  <div class="zoom">
+    <div class="wall"></div>
+    <div class="floor-wrap"><div class="floor"></div></div>
+    <div class="marquee" id="marquee">
+      <small>Previously on…</small>
+      <h1>PLUS BELLE LA PROD</h1>
+    </div>
+
+    <!-- Studio lights, boom mic, director's chair -->
+    <svg class="set back" viewBox="0 0 1600 900" preserveAspectRatio="none" aria-hidden="true">
+      <defs>
+        <linearGradient id="beam" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stop-color="#fff1cf" stop-opacity=".55"/>
+          <stop offset="1" stop-color="#ffd9a0" stop-opacity="0"/>
+        </linearGradient>
+        <filter id="soft"><feGaussianBlur stdDeviation="10"/></filter>
+        <g id="lamp">
+          <polygon points="300,300 300,370 900,800 560,800" fill="url(#beam)" filter="url(#soft)" opacity=".45"/>
+          <g stroke="#2c2a28" stroke-width="7" stroke-linecap="round">
+            <line x1="250" y1="560" x2="190" y2="745"/>
+            <line x1="250" y1="560" x2="320" y2="745"/>
+            <line x1="250" y1="560" x2="250" y2="755"/>
+            <line x1="250" y1="560" x2="250" y2="350"/>
+          </g>
+          <path d="M215 330 Q250 395 285 330" fill="none" stroke="#3a3734" stroke-width="7"/>
+          <g transform="translate(250 330) rotate(28)">
+            <rect x="-48" y="-38" width="92" height="76" rx="10" fill="#1b1a19" stroke="#4a4642" stroke-width="3"/>
+            <rect x="-40" y="-30" width="10" height="60" fill="#2a2826"/>
+            <rect x="-24" y="-30" width="10" height="60" fill="#2a2826"/>
+            <polygon points="44,-38 80,-58 80,-40 44,-30" fill="#2a2826"/>
+            <polygon points="44,38 80,58 80,40 44,30" fill="#2a2826"/>
+            <ellipse cx="46" cy="0" rx="9" ry="32" fill="#fff3cf"/>
+            <ellipse cx="46" cy="0" rx="22" ry="44" fill="#ffe2a0" opacity=".35" filter="url(#soft)"/>
+          </g>
+        </g>
+      </defs>
+      <use href="#lamp"/>
+      <use href="#lamp" transform="translate(1600 0) scale(-1 1)"/>
+
+      <!-- boom mic -->
+      <line x1="1620" y1="120" x2="930" y2="345" stroke="#1d1d1f" stroke-width="9"/>
+      <line x1="930" y1="345" x2="900" y2="360" stroke="#1d1d1f" stroke-width="5"/>
+      <ellipse cx="870" cy="372" rx="46" ry="18" fill="#4b4741" stroke="#6b665e" stroke-width="5" stroke-dasharray="3 5"/>
+
+      <!-- director's chair -->
+      <g transform="translate(1085 0)">
+        <g stroke="#6e4a29" stroke-width="9" stroke-linecap="round">
+          <line x1="0" y1="505" x2="0" y2="620"/>
+          <line x1="150" y1="505" x2="150" y2="620"/>
+          <line x1="-6" y1="585" x2="156" y2="585"/>
+          <line x1="4" y1="620" x2="146" y2="760"/>
+          <line x1="146" y1="620" x2="4" y2="760"/>
+        </g>
+        <rect x="-4" y="515" width="158" height="44" fill="#1e2a45"/>
+        <text x="75" y="545" text-anchor="middle" font-family="Helvetica Neue, Arial, sans-serif" font-weight="700" font-size="22" letter-spacing="3" fill="#e9e2d2">NARRATOR</text>
+        <rect x="0" y="606" width="150" height="14" fill="#1e2a45"/>
+      </g>
+    </svg>
+
+    <div class="pool"></div>
+    <div class="applebox">APPLE BOX</div>
+
+    <!-- The narrator: Claude's pixel mascot dressed as an old gentleman -->
+    <div class="narrator" id="narrator">
+      <div class="lean">
+        <svg viewBox="-12 24 154 88" aria-label="Claude, the narrator, in a flat cap, glasses and a bow tie">
+          <defs>
+            <pattern id="tweed" width="6" height="6" patternUnits="userSpaceOnUse">
+              <rect width="6" height="6" fill="#86704f"/>
+              <rect width="6" height="1.2" fill="#6c5a3e"/>
+              <rect width="1.2" height="6" fill="#6c5a3e"/>
+            </pattern>
+            <pattern id="tweedDark" width="6" height="6" patternUnits="userSpaceOnUse">
+              <rect width="6" height="6" fill="#6a5034"/>
+              <rect width="6" height="1.2" fill="#56402a"/>
+              <rect width="1.2" height="6" fill="#56402a"/>
+            </pattern>
+          </defs>
+          <!-- cane (behind the right hand) -->
+          <g id="armR">
+            <g class="px">
+              <rect x="117" y="67" width="4" height="43" fill="#9a6a3c"/>
+              <rect x="111" y="60" width="10" height="4" fill="#9a6a3c"/>
+              <rect x="111" y="60" width="4" height="9" fill="#9a6a3c"/>
+              <rect x="117" y="104" width="4" height="6" fill="#c9a64a"/>
+              <rect x="100" y="70" width="12" height="10" fill="url(#tweed)"/>
+              <rect x="112" y="70" width="8" height="10" fill="#D97757"/>
+            </g>
+          </g>
+          <g id="armL" class="px">
+            <rect x="8" y="70" width="12" height="10" fill="url(#tweed)"/>
+            <rect x="0" y="70" width="8" height="10" fill="#D97757"/>
+          </g>
+          <!-- legs: trousers and shoes -->
+          <g class="px">
+            <rect x="20" y="100" width="10" height="7" fill="#4b443c"/>
+            <rect x="40" y="100" width="10" height="7" fill="#4b443c"/>
+            <rect x="70" y="100" width="10" height="7" fill="#4b443c"/>
+            <rect x="90" y="100" width="10" height="7" fill="#4b443c"/>
+            <rect x="18" y="106" width="13" height="4" fill="#17120f"/>
+            <rect x="38" y="106" width="13" height="4" fill="#17120f"/>
+            <rect x="69" y="106" width="13" height="4" fill="#17120f"/>
+            <rect x="89" y="106" width="13" height="4" fill="#17120f"/>
+          </g>
+          <!-- body -->
+          <rect class="px" x="20" y="50" width="80" height="50" fill="#D97757"/>
+          <!-- waistcoat, shirt, bow tie, watch chain -->
+          <g class="px">
+            <rect x="20" y="88" width="80" height="12" fill="url(#tweedDark)"/>
+            <polygon points="50,88 70,88 60,100" fill="#f1ebdf"/>
+            <rect x="57" y="94" width="3" height="3" fill="#c9a64a"/>
+            <polygon points="49,87 60,91.5 49,96" fill="#7b1e2b"/>
+            <polygon points="71,87 60,91.5 71,96" fill="#7b1e2b"/>
+            <rect x="57" y="89" width="6" height="5" fill="#5e1520"/>
+          </g>
+          <path d="M28 92 Q38 99 47 93" fill="none" stroke="#e0bd5b" stroke-width="1.3"/>
+          <!-- face -->
+          <rect class="px eye" x="30" y="60" width="10" height="10" fill="#1F1E1D"/>
+          <rect class="px eye" x="80" y="60" width="10" height="10" fill="#1F1E1D"/>
+          <rect id="mouth" class="px" x="53" y="79" width="14" height="7" fill="#1F1E1D"/>
+          <g id="stache" class="px" fill="#efe9de">
+            <rect x="44" y="73" width="32" height="7"/>
+            <rect x="38" y="77" width="7" height="5"/>
+            <rect x="75" y="77" width="7" height="5"/>
+            <rect x="35" y="73" width="5" height="5"/>
+            <rect x="80" y="73" width="5" height="5"/>
+            <rect x="58" y="73" width="4" height="3" fill="#d8d0c2"/>
+          </g>
+          <g id="brows" class="px" fill="#efe9de">
+            <rect x="26" y="54" width="18" height="4"/>
+            <rect x="24" y="56" width="4" height="3"/>
+            <rect x="76" y="54" width="18" height="4"/>
+            <rect x="92" y="56" width="4" height="3"/>
+          </g>
+          <!-- round glasses -->
+          <g fill="rgba(255,255,255,.10)" stroke="#d4af52" stroke-width="2">
+            <circle cx="35" cy="65" r="9.5"/>
+            <circle cx="85" cy="65" r="9.5"/>
+            <path d="M44.5 64 Q60 58 75.5 64" fill="none"/>
+          </g>
+          <path d="M29 61 l4 -3 M79 61 l4 -3" stroke="rgba(255,255,255,.7)" stroke-width="1.4"/>
+          <!-- flat cap -->
+          <g id="cap" class="px">
+            <rect x="22" y="35" width="70" height="7" fill="url(#tweed)"/>
+            <rect x="16" y="41" width="88" height="10" fill="url(#tweed)"/>
+            <rect x="12" y="49" width="98" height="5" fill="#5a4630"/>
+            <rect x="54" y="32" width="8" height="4" fill="#5a4630"/>
+          </g>
+        </svg>
+      </div>
+    </div>
+
+    <div class="cone"></div>
+    <div class="dust" id="dust"></div>
+
+    <!-- Film camera in the foreground -->
+    <svg class="set front" viewBox="0 0 1600 900" preserveAspectRatio="none" aria-hidden="true">
+      <g stroke="#0c0c0e" stroke-width="12" stroke-linecap="round">
+        <line x1="1450" y1="690" x2="1370" y2="905"/>
+        <line x1="1450" y1="690" x2="1540" y2="905"/>
+        <line x1="1450" y1="690" x2="1455" y2="905"/>
+      </g>
+      <g id="reels" fill="#0d0d10" stroke="rgba(255,205,150,.28)" stroke-width="3">
+        <g>
+          <circle cx="1395" cy="520" r="62"/>
+          <circle cx="1395" cy="520" r="10" fill="#1d1d20"/>
+          <circle cx="1395" cy="492" r="13" fill="#060607"/>
+          <circle cx="1419" cy="534" r="13" fill="#060607"/>
+          <circle cx="1371" cy="534" r="13" fill="#060607"/>
+        </g>
+        <g>
+          <circle cx="1515" cy="505" r="62"/>
+          <circle cx="1515" cy="505" r="10" fill="#1d1d20"/>
+          <circle cx="1515" cy="477" r="13" fill="#060607"/>
+          <circle cx="1539" cy="519" r="13" fill="#060607"/>
+          <circle cx="1491" cy="519" r="13" fill="#060607"/>
+        </g>
+      </g>
+      <rect x="1350" y="580" width="230" height="120" rx="12" fill="#0d0d10" stroke="rgba(255,205,150,.28)" stroke-width="3"/>
+      <rect x="1275" y="605" width="80" height="62" rx="4" fill="#111114" stroke="rgba(255,205,150,.28)" stroke-width="3"/>
+      <ellipse cx="1272" cy="636" rx="10" ry="36" fill="#1a1a20" stroke="rgba(255,225,180,.45)" stroke-width="3"/>
+      <circle id="rec" cx="1560" cy="600" r="7" fill="#ff3b30"/>
+    </svg>
+  </div>
+
+  <div class="curtain left"></div>
+  <div class="curtain right"></div>
+  <div class="valance"></div>
+  <div class="vignette"></div>
+  <div class="grain"></div>
+  <div class="subs" id="subs" aria-live="polite"></div>
+  <div class="bar top"></div>
+  <div class="bar bottom"></div>
+
+  <div class="controls">
+    <span id="voiceName"></span>
+    <button id="muteBtn" type="button"></button>
+    <button class="replay" type="button">↻ Replay</button>
+  </div>
+
+  <div class="card intro-card"><p>Previously on…</p></div>
+  <div class="card tbc">
+    <p class="title">To be continued…</p>
+    <p class="show">Plus belle la prod</p>
+    <button class="replay" type="button">↻ Replay</button>
+  </div>
+
+  <div class="overlay" id="overlay">
+    <svg viewBox="0 0 300 250" aria-hidden="true">
+      <defs>
+        <pattern id="stripes" width="44" height="44" patternUnits="userSpaceOnUse" patternTransform="skewX(-35)">
+          <rect width="22" height="44" fill="#f2f2f2"/>
+          <rect x="22" width="22" height="44" fill="#111"/>
+        </pattern>
+      </defs>
+      <rect x="10" y="70" width="280" height="170" rx="8" fill="#141414" stroke="#333" stroke-width="2"/>
+      <rect x="10" y="62" width="280" height="22" fill="url(#stripes)" stroke="#333" stroke-width="2"/>
+      <g id="clapStick">
+        <rect x="10" y="34" width="280" height="24" fill="url(#stripes)" stroke="#333" stroke-width="2"/>
+      </g>
+      <g font-family="Chalkboard SE, Marker Felt, Comic Sans MS, sans-serif" fill="#f3f0ea">
+        <text x="24" y="112" font-size="13" fill="#9c968c">PROD.</text>
+        <text x="80" y="112" font-size="19">Plus belle la prod</text>
+        <line x1="20" y1="126" x2="280" y2="126" stroke="#555"/>
+        <text x="24" y="152" font-size="13" fill="#9c968c">SCENE</text>
+        <text x="80" y="152" font-size="19">Previously on…</text>
+        <line x1="20" y1="166" x2="280" y2="166" stroke="#555"/>
+        <text x="24" y="192" font-size="13" fill="#9c968c">TAKE</text>
+        <text x="80" y="192" font-size="19">1</text>
+        <text x="150" y="192" font-size="13" fill="#9c968c">NARRATOR</text>
+        <text x="228" y="192" font-size="19">Claude</text>
+        <line x1="20" y1="206" x2="280" y2="206" stroke="#555"/>
+        <text x="24" y="228" font-size="12" fill="#9c968c">Memory diff, episode 1 → episode 2</text>
+      </g>
+    </svg>
+    <p class="hint">🎵 Start the theme tune…</p>
+    <button id="actionBtn" type="button">ACTION!</button>
+    <p class="small">or press Space</p>
+  </div>
+</div>
+
+<script>
+const DATA = /*RECAP*/{"text": "Previously on Plus belle la prod... The SRE buddy system has fallen, replaced on 2026-05-15 by certification and just-in-time access. The re-org of May 2026 has reshuffled every team. Will Gérard ever forgive the people who touched his on-call rota?", "autostart": false}/*END_RECAP*/;
+
+const $ = (sel) => document.querySelector(sel);
+const screen = $("#screen");
+const narrator = $("#narrator");
+const subs = $("#subs");
+const overlay = $("#overlay");
+const params = new URLSearchParams(location.search);
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const sentences = DATA.text.trim().split(/(?<=[.!?…])\s+/).filter(Boolean);
+
+let runToken = 0;
+let talking = false;
+let muted = params.has("mute");
+const speechOK = "speechSynthesis" in window;
+let speechBlocked = false;
+let voice = null;
+
+// ---------------- Voice ----------------
+const PREFERRED_VOICES = ["Daniel", "Arthur", "Google UK English Male", "Microsoft Ryan", "Microsoft George", "Oliver", "Reed", "Grandpa"];
+function pickVoice() {
+  const voices = speechSynthesis.getVoices();
+  if (!voices.length) return null;
+  const wanted = params.get("voice");
+  if (wanted) {
+    const v = voices.find((v) => v.name.toLowerCase().includes(wanted.toLowerCase()));
+    if (v) return v;
+  }
+  for (const name of PREFERRED_VOICES) {
+    const v = voices.find((v) => v.name.startsWith(name) && v.lang.startsWith("en"));
+    if (v) return v;
+  }
+  return voices.find((v) => v.lang === "en-GB") || voices.find((v) => v.lang.startsWith("en")) || null;
+}
+function updateControls() {
+  $("#muteBtn").textContent = muted ? "🔇 Voice off" : "🔊 Voice on";
+  $("#voiceName").textContent = !muted && voice ? voice.name : "";
+}
+if (speechOK) {
+  voice = pickVoice();
+  speechSynthesis.addEventListener("voiceschanged", () => { if (!voice) { voice = pickVoice(); updateControls(); } });
+} else {
+  muted = true;
+}
+updateControls();
+
+// ---------------- Sound effects ----------------
+let audioCtx = null;
+function audio() {
+  if (!audioCtx) { try { audioCtx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return null; } }
+  return audioCtx;
+}
+function clapSound() {
+  const a = audio(); if (!a || muted) return;
+  const buf = a.createBuffer(1, a.sampleRate * 0.12, a.sampleRate);
+  const d = buf.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / d.length, 4);
+  const src = a.createBufferSource(); src.buffer = buf;
+  const f = a.createBiquadFilter(); f.type = "bandpass"; f.frequency.value = 1800; f.Q.value = 0.7;
+  src.connect(f).connect(a.destination); src.start();
+}
+function sting() {  // "dun dun duuun"
+  const a = audio(); if (!a || muted) return;
+  const t0 = a.currentTime + 0.05;
+  [[220, 0, 0.32], [207.65, 0.38, 0.32], [174.61, 0.76, 1.7]].forEach(([freq, start, dur]) => {
+    [1, 1.006, 0.5].forEach((mult) => {
+      const o = a.createOscillator(); o.type = "sawtooth"; o.frequency.value = freq * mult;
+      const lp = a.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 1000;
+      const g = a.createGain();
+      g.gain.setValueAtTime(0, t0 + start);
+      g.gain.linearRampToValueAtTime(0.06, t0 + start + 0.03);
+      g.gain.exponentialRampToValueAtTime(0.001, t0 + start + dur);
+      o.connect(lp).connect(g).connect(a.destination);
+      o.start(t0 + start); o.stop(t0 + start + dur + 0.05);
+    });
+  });
+}
+
+// ---------------- Narrator animation ----------------
+setInterval(() => narrator.classList.toggle("mouth-open", talking && Math.random() > 0.35), 110);
+(function blink() {
+  narrator.classList.add("blink");
+  setTimeout(() => narrator.classList.remove("blink"), 140);
+  setTimeout(blink, 2400 + Math.random() * 2600);
+})();
+function gesture(name, ms) {
+  narrator.classList.add(name);
+  setTimeout(() => narrator.classList.remove(name), ms);
+}
+
+// ---------------- Set dressing ----------------
+(function bulbs() {
+  const m = $("#marquee");
+  const across = 16, down = 4;
+  const place = (x, y, i) => {
+    const b = document.createElement("span");
+    b.className = "bulb" + (i % 2 ? " odd" : "");
+    b.style.left = x + "%"; b.style.top = y + "%";
+    m.appendChild(b);
+  };
+  let i = 0;
+  for (let k = 0; k <= across; k++) { place((k / across) * 100, 0, i++); place((k / across) * 100, 100, i++); }
+  for (let k = 1; k < down; k++) { place(0, (k / down) * 100, i++); place(100, (k / down) * 100, i++); }
+})();
+(function dust() {
+  const box = $("#dust");
+  for (let i = 0; i < 22; i++) {
+    const m = document.createElement("span");
+    m.className = "mote";
+    m.style.left = 40 + Math.random() * 20 + "%";
+    m.style.top = 25 + Math.random() * 55 + "%";
+    m.style.animationDuration = 7 + Math.random() * 8 + "s";
+    m.style.animationDelay = -Math.random() * 15 + "s";
+    box.appendChild(m);
+  }
+})();
+
+// ---------------- Subtitles and narration ----------------
+function showSub(sentence, n) {
+  const said = document.createElement("span");
+  said.textContent = sentence.slice(0, n);
+  const rest = document.createElement("span");
+  rest.className = "ghost";
+  rest.textContent = sentence.slice(n);
+  subs.replaceChildren(said, rest);
+}
+
+function typeSentence(s, token) {
+  return new Promise((resolve) => {
+    let i = 0;
+    talking = true;
+    const step = () => {
+      if (token !== runToken) { talking = false; return resolve(); }
+      i++;
+      showSub(s, i);
+      if (i >= s.length) { talking = false; return resolve(); }
+      const ch = s[i - 1];
+      setTimeout(step, /[,;:]/.test(ch) ? 220 : /[.!?…]/.test(ch) ? 150 : 45);
+    };
+    step();
+  });
+}
+
+function speakSentence(s, token) {
+  if (muted || !speechOK || speechBlocked) return typeSentence(s, token);
+  return new Promise((resolve) => {
+    const u = new SpeechSynthesisUtterance(s);
+    window.__utterance = u;  // keeps Chrome from garbage-collecting it mid-sentence
+    if (voice) { u.voice = voice; u.lang = voice.lang; } else { u.lang = "en-GB"; }
+    u.rate = 0.88;
+    u.pitch = 0.72;
+    const estimate = (s.length * 68) / u.rate;  // ms, used when the voice sends no word boundaries
+    let done = false, started = false, boundary = false, shown = 0, startedAt = 0;
+
+    const reveal = (n) => { if (n > shown) { shown = Math.min(n, s.length); showSub(s, shown); } };
+    const ticker = setInterval(() => {
+      if (started && !boundary) reveal(Math.round(((performance.now() - startedAt) / estimate) * s.length));
+    }, 50);
+    const cleanup = () => { done = true; talking = false; clearInterval(ticker); clearTimeout(noStart); clearTimeout(watchdog); };
+    const finish = () => { if (done) return; cleanup(); showSub(s, s.length); resolve(); };
+    const fallBack = () => {  // speech refused (autoplay policy, no voice): type it instead
+      if (done) return; cleanup(); speechBlocked = true; speechSynthesis.cancel();
+      typeSentence(s, token).then(resolve);
+    };
+    const noStart = setTimeout(() => { if (!started) fallBack(); }, 2500);
+    const watchdog = setTimeout(finish, estimate * 2.5 + 4000);
+
+    u.onstart = () => { started = true; startedAt = performance.now(); talking = true; };
+    u.onboundary = (e) => {
+      if (e.name && e.name !== "word") return;
+      boundary = true;
+      const len = e.charLength || s.slice(e.charIndex).search(/\s|$/);
+      reveal(e.charIndex + len);
+    };
+    u.onend = finish;
+    u.onerror = (e) => (e.error === "not-allowed" || e.error === "synthesis-unavailable" ? fallBack() : finish());
+    speechSynthesis.speak(u);
+  });
+}
+
+async function play() {
+  const token = ++runToken;
+  if (speechOK) speechSynthesis.cancel();
+  talking = false;
+  screen.classList.remove("open", "dramatic", "ended", "rolling");
+  narrator.classList.remove("g-lean", "g-brows");
+  subs.replaceChildren();
+  const alive = () => token === runToken;
+
+  await wait(400); if (!alive()) return;
+  screen.classList.add("intro");
+  await wait(2600); if (!alive()) return;
+  screen.classList.remove("intro");
+  screen.classList.add("open", "rolling");
+  await wait(2000); if (!alive()) return;
+  gesture("g-wave", 1500);  // the narrator greets the audience
+  await wait(1300);
+
+  for (let i = 0; i < sentences.length; i++) {
+    if (!alive()) return;
+    const s = sentences[i];
+    const last = i === sentences.length - 1;
+    if (i === 0) gesture("g-cap", 1700);
+    else if (last && s.trim().endsWith("?")) { narrator.classList.add("g-lean", "g-brows"); screen.classList.add("dramatic"); }
+    else gesture(i % 2 ? "g-raise" : "g-cane", 1500);
+    await speakSentence(s, token);
+    await wait(last ? 400 : 750);
+  }
+  if (!alive()) return;
+
+  sting();
+  screen.classList.add("dramatic");
+  await wait(2800); if (!alive()) return;
+  narrator.classList.remove("g-lean", "g-brows");
+  screen.classList.remove("open", "rolling");
+  await wait(1700); if (!alive()) return;
+  screen.classList.remove("dramatic");
+  screen.classList.add("ended");
+}
+
+async function action() {
+  if (overlay.classList.contains("gone")) return;
+  audio();  // unlock audio inside the click
+  overlay.classList.add("clap");
+  setTimeout(clapSound, 110);
+  await wait(650);
+  overlay.classList.add("gone");
+  play();
+}
+
+$("#actionBtn").addEventListener("click", action);
+document.querySelectorAll(".replay").forEach((b) => b.addEventListener("click", () => { audio(); play(); }));
+$("#muteBtn").addEventListener("click", () => {
+  muted = !muted;
+  if (muted && speechOK) speechSynthesis.cancel();
+  if (!muted) speechBlocked = false;
+  updateControls();
+});
+document.addEventListener("keydown", (e) => {
+  if ((e.code === "Space" || e.code === "Enter") && !overlay.classList.contains("gone")) { e.preventDefault(); action(); }
+  else if (e.key === "r" || e.key === "R") { audio(); play(); }
+  else if (e.key === "m" || e.key === "M") $("#muteBtn").click();
+});
+
+if (DATA.autostart) { overlay.classList.add("gone"); play(); }
+</script>
+</body>
+</html>
