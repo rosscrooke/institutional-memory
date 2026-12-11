@@ -13,6 +13,28 @@ You'll build an agent that runs two sessions on the same domain. Between the two
 
 That's the demo: same question, two sessions, visibly sharper answer.
 
+## Plus belle la prod : Gérard, 25 ans de maison
+
+Notre variante du track. Le fond ne change pas (l'agent repère une contradiction, met sa mémoire à jour, répond mieux) ; la forme, si.
+
+- **Gérard** ([`create_agent.py`](./create_agent.py)) : il tutoie, cite les collègues par leur prénom, râle face à une réorg (« Encore une réorg… »), puis s'incline et donne la nouvelle règle avec sa date. Il ne présente jamais l'ancien process comme valable.
+- **« Précédemment dans… »** ([`previously_on.py`](./previously_on.py), stretch goal S8) : une photo de la mémoire est prise à la fin de chaque session, le script calcule le diff (ajouts, modifications, suppressions, renommages) et Claude le raconte en voix off de feuilleton, affichée en grand dans le terminal.
+
+**Point de conception (stretch goal S1).** La personnalité vit dans les réponses, jamais dans la mémoire. Les fichiers de `/mnt/memory/` restent factuels, datés et neutres (`Source :`, `En vigueur depuis :`, `Remplace :`). Si Gérard y écrivait ses rancœurs, il polluerait la mémoire de tous les épisodes suivants. Preuve en direct : `python inspect_memory.py --full`.
+
+### Déroulé de la démo
+
+```bash
+python create_agent.py       # nouvel agent + memory store vide (supprimer outputs/memory_snapshots/ si besoin)
+python run_session_1.py      # Gérard découvre le binôme SRE ; photo mémoire "s1"
+python run_session_2.py      # la politique du 2026-05-15 et la réorg ; photo mémoire "s2"
+python previously_on.py      # lance le générique à la main, puis [Entrée]
+```
+
+Filets de sécurité : `python previously_on.py --dry-run` affiche le diff sans appel API, `--replay` réaffiche le dernier résumé enregistré.
+
+Plan détaillé : [`docs/plan-plus-belle-la-prod.md`](./docs/plan-plus-belle-la-prod.md).
+
 ## Setup (5 min)
 
 You need a workspace API key on the Console (your hackathon team workspace).
@@ -87,6 +109,8 @@ Read both out loud. Let the room see the agent's answer sharpen. Then open the m
 ├── run_session_1.py               (session 1 — uses round1 docs)
 ├── run_session_2.py               (session 2 — adds round2 docs, asks same question)
 ├── stretch_memory_curator.py      (stretch: curator sub-agent)
+├── previously_on.py               (stretch S8: memory diff narrated as a soap-opera recap)
+├── docs/plan-plus-belle-la-prod.md
 └── synthetic-data/
     ├── round1/                    (initial context — onboarding handbook, policies, customer cases)
     └── round2/                    (updates and contradictions)
